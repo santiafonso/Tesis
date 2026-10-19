@@ -879,6 +879,9 @@ static void CargarCheckpoint() {
 }
 
 void Vmd(int numValue) {
+  // trayectoria solo con KMC_VMD=1 (pesa 100+ MB por corrida y castiga el BeeGFS del home)
+  static const bool vmd_on = getenv("KMC_VMD") && atoi(getenv("KMC_VMD")) != 0;
+  if (!vmd_on) return;
   std::string nombreVmd = grabavmd_en + std::to_string(numValue) + ".xyz";
   FILE *archivo1 = AbrirArchivo(nombreVmd.c_str(), "a");
   fprintf(archivo1, "%d \n", (int)(Npt));

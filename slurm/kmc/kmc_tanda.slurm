@@ -24,7 +24,11 @@
 # Env: KMC_DIR (default ~/kmc: kmc_fast + CS-40x20x40.xyz), NREP (default: nucleos / puntos),
 #      MARGIN (segundos antes del fin del job en que se corta cada corrida, default 600),
 #      TOPE_MAX (segundos maximos por corrida, p. ej. al correr como step dentro de un job largo),
-#      KEEP_VMD=1 para no borrar los vmd-*.xyz (80-180 MB por corrida).
+#      KEEP_VMD=1 para grabar y guardar los vmd-*.xyz (80-180 MB por corrida; sin eso el KMC no los graba),
+#      SCRATCH (default /scratch/$USER), SYNC (segundos entre copias al home, default 600).
+# Cada corrida trabaja en el disco local del nodo ($SCRATCH) y al home van solo datos-*.dat,
+# parametros.dat y kmc.out, cada SYNC s y al final (pedido del CCAD: no castigar el BeeGFS de los homes).
+# Sin $SCRATCH escribible corre en runs/ como antes.
 # Reenviar la misma tanda saltea las corridas con rc=0 (retoma cortadas y errores).
 set -u
 TANDA=${1:-tanda.csv}
@@ -56,6 +60,41 @@ NPTS=${#PTS[@]}
 NREP=${NREP:-$(( NCORES / NPTS > 0 ? NCORES / NPTS : 1 ))}
 echo "$(date): $NPTS puntos x $NREP replicas en $NCORES nucleos; fin del job $(date -d @$END)"
 
+# Disco local del nodo para las corridas (ver arriba); se borra al salir
+SCR=${SCRATCH:-/scratch/$USER}/kmc_${SLURM_JOB_ID:-0}_${SLURM_STEP_ID:-0}_$$
+SYNC=${SYNC:-600}
+mkdir -p "$SCR" 2>/dev/null || SCR=
+trap '[[ -n $SCR ]] && rm -rf "$SCR"' EXIT
+export KMC_VMD=${KEEP_VMD:-0}
+
+# volcar <de> <a>: copia los archivos chicos de una corrida. El ckpt va primero: al retomar, el KMC
+# recorta datos al bin del ckpt, asi que datos nunca puede quedar mas viejo que el ckpt. Via .tmp + mv:
+# en el home nunca hay un archivo a medias.
+volcar() {
+  local f
+  for f in "$1"/ckpt-*.bin "$1"/datos-*.dat "$1"/parametros.dat "$1"/kmc.out; do
+    [[ -f $f ]] || continue
+    cp "$f" "$2/.${f##*/}.tmp" && mv -f "$2/.${f##*/}.tmp" "$2/${f##*/}"
+  done
+}
+
+# correr_y_volcar <pid> <w> <dd>: espera al KMC (pid) que corre en w volcando a dd cada SYNC s
+# (multiplo de 5); al final vuelca, borra w y devuelve el codigo del KMC. Con w = dd solo espera.
+correr_y_volcar() {
+  local pid=$1 w=$2 dd=$3 n=0 rc
+  if [[ $w == "$dd" ]]; then wait "$pid"; return; fi
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 5; n=$((n + 5))
+    (( n % SYNC == 0 )) && volcar "$w" "$dd"
+  done
+  wait "$pid"; rc=$?
+  volcar "$w" "$dd"
+  compgen -G "$w/ckpt-*.bin" > /dev/null || rm -f "$dd"/ckpt-*.bin  # termino: el KMC borro su ckpt
+  [[ ${KEEP_VMD:-0} == 1 ]] && cp "$w"/vmd-*.xyz "$dd"/ 2>/dev/null
+  cd "$dd" && rm -rf "$w"
+  return $rc
+}
+
 mkdir -p runs
 launched=0
 for rep in $(seq 1 "$NREP"); do
@@ -71,13 +110,18 @@ for rep in $(seq 1 "$NREP"); do
     mkdir -p "$d"; rm -f "$d"/datos-*.dat "$d"/vmd-*.xyz "$d"/parametros.dat
     ln -sf "$XYZ" "$d/CS-40x20x40.xyz"
     (
-      cd "$d" || exit
+      dd=$PWD/$d; w=$dd
+      if [[ -n $SCR ]]; then
+        w=$SCR/${d#runs/}
+        { mkdir -p "$w" && ln -sf "$XYZ" "$w/CS-40x20x40.xyz"; } || w=$dd
+      fi
+      cd "$w" || exit
       t0=$(date +%s)
-      echo "rc=corriendo inicio=$t0" > estado.txt
-      timeout "$tope" "$EXE" "$logxi" "$logell" "$rep" ${g:+"$g"} > kmc.out 2>&1
-      rc=$?
-      echo "rc=$rc segundos=$(( $(date +%s) - t0 )) xi=$logxi el=$logell g=${g:--4}" > estado.txt
-      [[ ${KEEP_VMD:-0} == 1 ]] || rm -f vmd-*.xyz
+      echo "rc=corriendo inicio=$t0" > "$dd/estado.txt"
+      timeout "$tope" "$EXE" "$logxi" "$logell" "$rep" ${g:+"$g"} > kmc.out 2>&1 &
+      correr_y_volcar $! "$w" "$dd"; rc=$?
+      echo "rc=$rc segundos=$(( $(date +%s) - t0 )) xi=$logxi el=$logell g=${g:--4}" > "$dd/estado.txt"
+      [[ ${KEEP_VMD:-0} == 1 ]] || rm -f "$dd"/vmd-*.xyz
     ) &
     launched=$((launched + 1))
     echo "$(date): [$launched] ${g:+g$g }r$row c$col k$rep  log xi $logxi  log l $logell  (tope ${tope}s)"
