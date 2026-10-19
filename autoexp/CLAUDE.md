@@ -339,6 +339,11 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   cada `SYNC`=600 s y al final. Crudo corregido cancelado y relanzado como 434241-44 (mismas carpetas, saltea rc=0);
   433574 y los contenedores 433757-60 en hold hasta que arranque el crudo: los suelta un vigilador en el login de
   Serafín (`until` ninguno de 434241-44 en PD → `scontrol release`, log `~/kmc/release_1910.log`).
+  19/10 17:20: los 26 sueltos de la tanda 1 (433731-56) **cancelados** y marcados `"hold": true` en los kmc.json
+  (backup `autoexp/kmc_ef/_backup_1910_cola/`): los migra el loop cuando corre el contenedor. Cola: 4 crudo + 4 cont + g4.
+  Loops relanzados en primer plano (`kmc_auto_all.sh` con `setsid nohup &` dentro de ssh muere al cerrar).
+  Tandas viejas de Serafín empaquetadas en `~/kmc/archivo/{tandas,copias}/*.tar.gz` (`archivar_tandas.sh`, log
+  `~/kmc/archivo/archivar.log`); quedan sin tocar `*_ef_t*`, `g-4_grid64_refresco_p*`, `g4_refresco_prueba`.
 - **19/10: el fin por NaN (error 2) sigue con el binario corregido.** En el adelanto del crudo corregido, 7 de 153 corridas
   terminadas llegan al tiempo nominal sin tocar el corte y terminan por NaN: todas en log ℓ -2 con log Ξ alto (2, 1.62,
   1.05...), con SoC 0.87-0.97 y E +0.01 a +0.04 V en el último intervalo válido (corte -0.149). Las normales terminan
