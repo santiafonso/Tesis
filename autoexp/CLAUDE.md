@@ -330,6 +330,15 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   433757 = g -8,-4,0,4 · 433758 = g -7,-3,1 · 433759 = g -6,-2,2 · 433760 = g -5,-1,3. Los 26 jobs sueltos de la tanda 1
   (433731-56) quedaron con `scontrol hold` para que arranquen primero los contenedores; los loops (relanzados) los migran
   como steps. 433574 (prueba g4) sigue en cola normal y va a tomar uno de los 4 lugares.
+  19/10 tarde: cancelados los controles viejos en hold 431953/55 (g-4/g0 lentos, binario viejo).
+- **19/10 tarde: queja del CCAD (Wolo) por carga al BeeGFS de los homes de Serafín.** Causa: `Vmd()` (venía en el KMC
+  original) grababa una trayectoria `vmd-*.xyz` de ~150 MB por corrida en el home (256 a la vez) que después se borraba.
+  Arreglo: el KMC graba el vmd solo con `KMC_VMD=1` (los 3 binarios de Serafín recompilados, `datos` idénticos al
+  viejo con la misma semilla; backups `*.bak_1910`), y `kmc_tanda.slurm`/`kmc_largo.sh` corren cada corrida en
+  `/scratch/$USER` del nodo (local, 1 TB; no se ve desde el login) y copian al home datos/parametros/kmc.out (+ckpt)
+  cada `SYNC`=600 s y al final. Crudo corregido cancelado y relanzado como 434241-44 (mismas carpetas, saltea rc=0);
+  433574 y los contenedores 433757-60 en hold hasta que arranque el crudo: los suelta un vigilador en el login de
+  Serafín (`until` ninguno de 434241-44 en PD → `scontrol release`, log `~/kmc/release_1910.log`).
 - **19/10: el fin por NaN (error 2) sigue con el binario corregido.** En el adelanto del crudo corregido, 7 de 153 corridas
   terminadas llegan al tiempo nominal sin tocar el corte y terminan por NaN: todas en log ℓ -2 con log Ξ alto (2, 1.62,
   1.05...), con SoC 0.87-0.97 y E +0.01 a +0.04 V en el último intervalo válido (corte -0.149). Las normales terminan
