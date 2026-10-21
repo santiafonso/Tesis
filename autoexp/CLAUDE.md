@@ -348,7 +348,7 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   terminadas llegan al tiempo nominal sin tocar el corte y terminan por NaN: todas en log ℓ -2 con log Ξ alto (2, 1.62,
   1.05...), con SoC 0.87-0.97 y E +0.01 a +0.04 V en el último intervalo válido (corte -0.149). Las normales terminan
   por corte en el intervalo que no se imprime. Preguntas para los profes en la sesión del 19/10.
-- **21/10: crudo corregido casi completo** (3070/3072, solo log ℓ ≥ −2.5; ninguna corrida > 13.4 h). 119 llegan al tiempo
+- **21/10: crudo corregido terminado** (3072/3072, solo log ℓ ≥ −2.5; ninguna corrida > 13.4 h). 121 llegan al tiempo
   nominal sin tocar el corte (fin por NaN, SoC = mínimo): log ℓ −2.5…−1.2, log Ξ ≥ −1. Figuras y scripts en
   `grid64_refresco/estado_2110/` (`estado.py` vs viejo/continuo, `crudo.py` 64×64 con no simulados en blanco y tiempo
   nominal en rojo, `cobertura.py` qué se simuló en cada crudo, `fin.py` cómo terminó cada corrida).
