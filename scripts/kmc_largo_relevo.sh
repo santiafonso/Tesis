@@ -7,8 +7,10 @@
 # espera a que el contenedor termine; ahi pasa al siguiente (cada corrida retoma de su checkpoint).
 # Si se acaban los contenedores y faltan corridas, lo avisa y sale: relanzarlo con los IDs nuevos.
 # NREP (env, default 2): replicas por punto, se pasa a kmc_largo.sh (la grilla 64x64 usa NREP=1).
+# KMC_DIR (env, default ~/kmc en Serafin): carpeta con kmc_ckpt + CS-40x20x40.xyz, se pasa a kmc_largo.sh.
+# NICE (env, default 0): prioridad del step; 19 = solo usa los nucleos que los loops dejan libres.
 SRF=siaosorio@serafin.ccad.unc.edu.ar
-DIR=$1; NC=$2; read -ra CONT <<< "$3"; NREP=${NREP:-2}
+DIR=$1; NC=$2; read -ra CONT <<< "$3"; NREP=${NREP:-2}; KDIR=${KMC_DIR:-\$HOME/kmc}; NICE=${NICE:-0}
 q() { ssh -o BatchMode=yes $SRF "$@" 2>/dev/null; }
 pendientes() { q "cd $DIR && n=\$(( \$(tail -n +2 tanda.csv | grep -c .) * $NREP )); t=\$(cat runs/*/estado.txt 2>/dev/null | grep -c '^rc=0 '); echo \$((n - t))"; }
 for j in "${CONT[@]}"; do
@@ -20,7 +22,7 @@ for j in "${CONT[@]}"; do
     [[ $st == COMPLETED || $st == CANCELLED* || $st == FAILED || $st == TIMEOUT ]] && { echo "$(date): $j ya no esta ($st), sigo"; continue 2; }
     sleep 600
   done
-  q "cd $DIR && mkdir -p logs && nohup setsid srun --jobid=$j --overlap -N1 -n1 -c$NC --export=ALL,NREP=$NREP bash ~/kmc/kmc_largo.sh tanda.csv >> logs/step.out 2>> logs/step.err < /dev/null &" & pid=$!
+  q "cd $DIR && mkdir -p logs && nohup setsid srun --jobid=$j --overlap -N1 -n1 -c$NC --export=ALL,NREP=$NREP,KMC_DIR=$KDIR nice -n $NICE bash ~/kmc/kmc_largo.sh tanda.csv >> logs/step.out 2>> logs/step.err < /dev/null &" & pid=$!
   sleep 30; kill $pid 2>/dev/null  # ssh no vuelve mientras srun vive (ver kmc_auto.run_step)
   echo "$(date): tramo lanzado en $j ($p corridas pendientes)"
   while [[ $(q "squeue -h -j $j -o %T") == RUNNING ]]; do
