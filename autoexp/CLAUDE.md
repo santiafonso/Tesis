@@ -360,3 +360,7 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   `autoexp/kmc/g-4/grid64_refresco/ckpt/relevo_p{k}.log`. **Al pedir contenedores nuevos, relanzar los 4 relevos:**
   `NREP=1 KMC_DIR='$HOME/kmc/ef' NICE=19 setsid nohup scripts/kmc_largo_relevo.sh kmc/tandas/g-4_grid64_ef_ckpt_p<k> 64 "<id>" >> <log> 2>&1 < /dev/null &`.
   Lento: log ℓ −3.05 ~22 h, −3.5 ~59 h, −4 ~157 h por corrida (binario viejo; con `- J1` algo más) y con nice 19 menos.
+- **22/10: prueba g=+4 con el KMC corregido (433574, binario `kmc_ckpt_ef`, 12 pts × 5 réplicas): el techo NO era el bug.**
+  Corregido vs viejo: Δ ≤ 0.02 en 11/12 puntos (punto log Ξ 1.43 / log ℓ −0.50: 0.75 → 0.79); la meseta sigue en 0.79-0.86
+  (continuo 0.87-0.97) y el acantilado 0.2-0.3 debajo del continuo. Todas terminan por corte, σ réplicas 0.007. Los 4
+  puntos que el loop nuevo (`kmc_ef/g4`) ya midió coinciden (±0.01). `autoexp/kmc/g4/refresco_prueba/comparacion.{py,png,csv}`.
