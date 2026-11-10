@@ -1,0 +1,4 @@
+g,row,col,logxi,logell,value,std,n_term,n_runs,status,bimodal
+-1.0,82,40,-1.874016,-2.110236,0.703049,,1,1,terminado,0
+1.0,69,39,-1.259843,-2.15748,0.821346,,1,1,terminado,0
+3.0,59,37,-0.787402,-2.251969,0.823982,,1,1,terminado,0

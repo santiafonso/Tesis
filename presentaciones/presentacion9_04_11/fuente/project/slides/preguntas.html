@@ -1,0 +1,18 @@
+<section id="preguntas" data-transition="fade" style="background:#17233B;color:#F6F4EF;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px;display:flex;flex-direction:column;gap:48px">
+<h2 style="font-family:'Source Serif 4', Georgia, serif;font-size:64px;font-weight:600;line-height:1.1;color:#F6F4EF">Para decidir con ustedes</h2>
+<div style="display:flex;flex-direction:column;gap:32px">
+<div style="display:flex;flex-direction:column;gap:8px;border-left:6px solid #E9A06B;padding:0 0 0 32px">
+<h3 style="font-size:36px;font-weight:600;color:#F6F4EF">1. Criterio de fin de la corrida</h3>
+<p style="font-size:30px;line-height:1.4;color:#C9D2DF">Si pasa el tiempo nominal sin tocar el corte, termina por NaN: 65 de 170 pseudo terminados quedaron así (SoC = cota). Hay un binario listo que sigue hasta el corte o 4× el nominal. ¿Lo usamos?</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;border-left:6px solid #E9A06B;padding:0 0 0 32px">
+<h3 style="font-size:36px;font-weight:600;color:#F6F4EF">2. Tamaño de red (Fig. 10 del paper)</h3>
+<p style="font-size:30px;line-height:1.4;color:#C9D2DF">Binarios 60×Ny×60 listos; prueba 60×20×60 da 0,424 (paper ≈ 0,41). 3 × 64 muestras ≈ 190 h·núcleo. Las filas 4–6 de la Tabla 3 parecen tener Ξ y ℓ invertidos.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;border-left:6px solid #E9A06B;padding:0 0 0 32px">
+<h3 style="font-size:36px;font-weight:600;color:#F6F4EF">3. Dos detalles más del código</h3>
+<p style="font-size:30px;line-height:1.4;color:#C9D2DF">Las tasas de difusión de segundos vecinos no se actualizan (efecto medido ~0,01). Con la superficie llena, el potencial no tiene raíz y da un corte falso por NaN (g=−8, log Ξ 2, log ℓ 0: SoC 0,12).</p>
+</div>
+</div>
+<aside>1: decide si se re-corren las 121 corridas del crudo que terminaron por NaN. 2: confirmar el punto (−0,19; 0,2) y los parámetros antes de gastar cluster. 3: el primero tiene impacto chico; el segundo cambia corridas con g&lt;0 y Ξ alto.</aside>
+</section>

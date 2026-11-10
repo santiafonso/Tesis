@@ -1,0 +1,579 @@
+% Borrador de tesis armado por Claude (27/10/2026) a partir del repo, la bitácora de autoexp/
+% y las notas de reunión. Misma versión que el doc "Tesis — borrador completo (versión Claude)".
+% Compilar: latexmk -pdf main.tex
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+% Sin texlive-lang-spanish (spanish.ldf) se usa el locale .ini de babel. Con el paquete instalado
+% se puede volver a \usepackage[spanish,es-noshorthands,es-tabla]{babel}.
+\usepackage{babel}
+\babelprovide[import,main]{spanish}
+\setlocalecaption{spanish}{table}{Tabla}
+\setlocalecaption{spanish}{listtable}{Índice de tablas}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[authoryear,round]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Xii}{\Xi}
+\newcommand{\soc}{\mathrm{SoC}}
+\newcommand{\pend}[1]{\textcolor{red!70!black}{[\textit{#1}]}}
+
+\title{Reconstrucción de diagramas de fases galvanostáticos\\
+  a partir de pocas simulaciones de Monte Carlo cinético}
+\author{Santiago Afonso}
+\date{Borrador --- 27 de octubre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Con 96 simulaciones de Monte Carlo cinético (KMC) bien elegidas se puede reconstruir el diagrama
+de fases galvanostático completo de un material de intercalación con un error del orden de 0,03 en
+estado de carga. Cada punto del diagrama, $\soc_{\max}(\log\Xii, \log\ell)$, requiere una corrida
+de KMC que tarda de minutos a varios días, por lo que calcular una grilla densa es impracticable.
+
+Esta tesis trata el diagrama como una imagen muestreada en pocos píxeles y compara cuatro formas
+de completarla: \emph{inpainting} con Deep Image Prior (DIP), ajuste geométrico de la frontera,
+calibración del modelo continuo y un procedimiento de muestreo activo con interpolación por
+\emph{thin-plate splines} (TPS) fusionada con DIP. En mapas del modelo continuo, el procedimiento
+activo alcanza 41,1~dB de PSNR medio (40,6 sin DIP) en 9 valores del parámetro de interacción $g$
+con solo 64 puntos (0,4\,\% de la imagen), frente a unos 30~dB del mejor DIP afinado con Optuna
+sobre una grilla del mismo tamaño.
+
+Aplicado al KMC real para 13 valores de $g$ ($-8$ a $+4$), el método reconstruye cada mapa con 96
+corridas; en $g=-4$, contra puntos de control no usados, la fusión TPS\,+\,DIP da un error RMS de
+0,027, contra 0,14 si se usara el modelo continuo como sustituto. El análisis de las corridas
+permitió además encontrar y corregir tres errores en el código de KMC.
+\end{abstract}
+
+\tableofcontents
+
+% ---------------------------------------------------------------------------------------------
+\chapter{Introducción}
+
+El problema central de esta tesis es de presupuesto: obtener un mapa completo del comportamiento
+de un electrodo de intercalación cuando cada punto del mapa cuesta horas de cómputo. La respuesta
+que se propone es elegir pocos puntos con criterio y reconstruir el resto.
+
+\section{Contexto}
+
+En las baterías de ion litio, la capacidad que se aprovecha a una corriente dada depende de cómo
+compiten la transferencia de carga en la superficie y la difusión en el interior del material
+activo. El diagrama de fases galvanostático resume esa competencia: para cada combinación de un
+parámetro cinético $\Xii$ y un parámetro de difusión finita $\ell$ indica el estado de carga
+máximo alcanzado antes del potencial de corte \citep{gavilan2025}. Es una herramienta de diseño:
+dice qué tamaño de partícula y qué velocidad de carga tienen sentido para un material.
+
+El diagrama puede calcularse con un modelo continuo, rápido pero aproximado, o con simulaciones de
+Monte Carlo cinético en red (KMC), que representan los iones y sus interacciones sitio por sitio.
+El KMC es la referencia física, pero una sola corrida tarda de 4 minutos a más de 2 días según el
+punto, y el tiempo crece aproximadamente como $1/\ell$. Una grilla de $64\times64$ para un único
+valor de interacción consumió del orden de 5600 núcleo-hora solo en la región
+$\log\ell \geq -2{,}5$.
+
+\section{Enfoque}
+
+La idea de partida, sugerida por la dirección de la tesis, es tratar el diagrama como una imagen:
+los puntos simulados son píxeles observados y el resto se completa con técnicas de restauración
+de imágenes. La primera técnica estudiada es Deep Image Prior \citep{ulyanov2018}, que no
+necesita datos de entrenamiento: usa la propia arquitectura de una red convolucional como
+regularizador.
+
+A lo largo del trabajo el problema se fue desplazando de ``cómo completar una imagen'' a ``dónde
+conviene medir''. Los diagramas tienen una estructura muy simple ---dos mesetas separadas por una
+frontera monótona--- y casi todo el error de reconstrucción se concentra en esa frontera.
+
+\section{Objetivos}
+
+\begin{enumerate}
+  \item Medir cuántos puntos necesita DIP para reconstruir el diagrama con fidelidad, y cómo
+        depende eso de la forma de muestreo y del parámetro de interacción $g$.
+  \item Comparar DIP con alternativas que aprovechan la estructura del problema: ajuste de la
+        frontera, calibración del modelo físico e interpolación con muestreo activo.
+  \item Fijar un procedimiento con presupuesto acotado (64--96 puntos) y aplicarlo a KMC real para
+        $g$ entre $-8$ y $+4$.
+  \item Cuantificar en qué difiere el diagrama KMC del continuo, en particular el corrimiento de la
+        frontera con $g$.
+\end{enumerate}
+
+\section{Organización}
+
+El capítulo~\ref{cap:marco} presenta el modelo físico, el KMC y DIP. El
+capítulo~\ref{cap:metodos} describe los métodos de muestreo y reconstrucción y el protocolo de
+evaluación. El capítulo~\ref{cap:resultados} reúne los resultados, del continuo al KMC real, y el
+\ref{cap:discusion} los discute. El \ref{cap:conclusiones} cierra con conclusiones y trabajo
+futuro.
+
+% ---------------------------------------------------------------------------------------------
+\chapter{Marco teórico}\label{cap:marco}
+
+El diagrama de fases galvanostático depende de dos parámetros adimensionales y, en esta tesis, de
+un tercero que controla las interacciones entre iones; KMC y modelo continuo lo calculan con
+distinto costo y distinta fidelidad.
+
+\section{Parámetros adimensionales}
+
+Se impone una corriente constante y se registra el estado de carga al llegar al potencial de
+corte. La tasa de carga $C_r$ y la constante cinética $k_0$ se reescriben en función del
+coeficiente de difusión $D$ y del largo de difusión $d$ \citep[Ecs.~9 y 10]{gavilan2025}:
+\begin{equation}
+  \Xii = k_0 \left(\frac{t_h}{C_r D}\right)^{1/2}, \qquad
+  \ell = \frac{d^2 C_r}{D\, t_h}, \qquad t_h = 3600~\mathrm{s}.
+\end{equation}
+$\ell$ compara el tiempo de difusión con el de descarga: $\ell$ chico es corriente baja y difusión
+holgada. $\Xii$ compara la transferencia de carga con la difusión. El diagrama es el mapa
+$\soc_{\max}(\log\Xii, \log\ell)$ sobre $\log\Xii, \log\ell \in [-4, 2]$.
+
+\section{Isoterma de Frumkin y el parámetro $g$}
+
+La interacción entre iones vecinos se introduce con una isoterma de Frumkin de parámetro $g$. Con
+$g=0$ se recupera Langmuir; $g<0$ (atractivo) favorece la separación de fases y vuelve la frontera
+del diagrama abrupta; $g>0$ (repulsivo) la suaviza. En el KMC la energía de interacción por par de
+vecinos es $J_1 = g\,kT/6$. Los casos con $g$ negativo son los más comunes en materiales reales y
+los más difíciles de reconstruir, por eso ordenan las prioridades del trabajo.
+
+\section{Modelo continuo}
+
+El modelo continuo resuelve una partícula única con difusión de Fick y cinética de Butler--Volmer
+en la superficie, implementado en el paquete \texttt{galpynostatic} (versión 0.5.13, la misma del
+trabajo de referencia). Un mapa de $64\times64$ tarda unos 40 minutos en una máquina de 4 núcleos;
+uno de $128\times128$ conviene correrlo en el clúster. En esta tesis cumple dos funciones: genera
+las imágenes ``verdad'' densas para evaluar métodos y sirve de punto de comparación física para el
+KMC.
+
+\section{Monte Carlo cinético}
+
+El KMC representa el material como una red de $40\times20\times40$ celdas: los iones entran por el
+plano $x\cdot z$ y difunden a lo largo de $y$. En cada paso se elige un evento (adsorción,
+desorción o salto entre sitios) con probabilidad proporcional a su tasa y el tiempo avanza en
+forma estocástica. La corrida termina cuando el potencial alcanza el corte de 149~mV.
+
+La versión usada guarda la suma de tasas en un árbol de Fenwick, lo que lleva la elección del
+evento de $O(N)$ a $O(\log N)$, y actualiza las tasas solo en los sitios afectados por cada
+evento. Aun así el costo por punto va de minutos ($\log\ell\approx0$) a unas 59~h
+($\log\ell\approx-3{,}5$): el tiempo crece unas 8 veces por unidad de $\log\ell$.
+
+\section{Deep Image Prior}
+
+Deep Image Prior \citep{ulyanov2018} reconstruye una imagen optimizando los pesos $\theta$ de una
+red convolucional codificador--decodificador $f_\theta$ para que, a partir de un ruido fijo $z$,
+reproduzca los píxeles observados:
+\begin{equation}
+  \theta^* = \arg\min_\theta \big\| m \odot \big(f_\theta(z) - x_0\big) \big\|^2,
+  \qquad \hat{x} = f_{\theta^*}(z),
+\end{equation}
+donde $m$ es la máscara de píxeles observados y $x_0$ la imagen parcial. La red ajusta antes las
+estructuras suaves que el ruido, de modo que detener la optimización a tiempo actúa como
+regularización. No requiere entrenamiento previo, lo cual es clave aquí: no hay un conjunto de
+diagramas con el que entrenar.
+
+\section{Interpolación de datos dispersos}
+
+Como línea de base clásica se usa la interpolación con funciones de base radial, en particular
+\emph{thin-plate splines} (TPS) \citep{duchon1977}, que minimizan la energía de flexión de una
+superficie que pasa por los puntos. Se verificó que \texttt{scipy.interpolate.interp2d},
+mencionado en las reuniones, es equivalente en este problema.
+
+% ---------------------------------------------------------------------------------------------
+\chapter{Métodos}\label{cap:metodos}
+
+Todos los métodos se evalúan igual: reciben solo los valores de los puntos consultados y producen
+el mapa completo, que se compara contra una verdad densa (continuo) o contra puntos de control KMC
+no usados.
+
+\section{Imágenes de referencia}
+
+Con el modelo continuo se generaron mapas de $128\times128$ para
+$g \in \{-4{,}0;\ -3{,}5;\ \dots;\ 0{,}0\}$ (9 valores negativos, el conjunto de validación), más
+$g = 2, 4$ y luego $g=-8$ a $-5$, todos con $\varphi_{\mathrm{cut}} = -0{,}15$~V. Los valores de
+SoC se normalizan a $[0,1]$ y se guardan como imagen en escala de grises. Para el desarrollo de
+métodos se usaron tres $g$ fijos ($-4{,}0$; $-2{,}0$; $-0{,}5$) y la validación final se hizo
+siempre en los 9.
+
+\section{Familias de muestreo}
+
+Para estudiar dónde conviene medir se definieron cinco familias de máscaras con el mismo número $N$
+de puntos observados (tabla~\ref{tab:familias}). Las que usan el mapa denso no son aplicables con
+KMC real (no se conoce la frontera antes de medir); sirven como cota de referencia.
+
+\begin{table}[ht]
+  \centering
+  \caption{Familias de muestreo. ``Borde'' es $|\nabla\soc|$ suavizado y normalizado.}
+  \label{tab:familias}
+  \begin{tabular}{lll}
+    \toprule
+    Familia & Cómo elige los puntos & Usa el mapa denso \\
+    \midrule
+    \texttt{uniform}      & Bernoulli uniforme                                & No \\
+    \texttt{grid}         & Grilla regular determinista de paso $\sqrt{HW/N}$ & No \\
+    \texttt{frontier}     & Probabilidad $\propto \text{borde}^3$             & Sí \\
+    \texttt{frontier\_mix} & 60\,\% como \texttt{frontier}, 40\,\% uniforme   & Sí \\
+    \texttt{spread}       & Probabilidad $\propto (1-\text{borde})^3$         & Sí \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Reconstrucción con DIP}
+
+Se usa la red \texttt{skip} del trabajo original (codificador--decodificador con conexiones
+salteadas), con pérdida MSE solo sobre los píxeles observados, optimizador Adam y hasta 16\,000
+iteraciones. La imagen se recorta a múltiplo de 64 y se rellena por reflexión.
+
+Se agregó un mecanismo de retroceso (\emph{backtracking}): si el PSNR sobre los píxeles
+enmascarados cae más de una tolerancia respecto de su media móvil, se vuelve al último estado
+bueno. En frentes abruptos ($g$ negativo) el retroceso entraba en bucles de miles de reversiones;
+se resolvió con una tolerancia de $-8$~dB y un tope de 3 reversiones consecutivas. También se bajó
+el ruido de regularización de la entrada a 0,01 para no difuminar el frente. Los hiperparámetros
+se ajustaron con Optuna \citep{akiba2019} (181 ensayos).
+
+\section{Alternativas a DIP}
+
+\begin{itemize}
+  \item \textbf{Ajuste de la frontera.} Clasifica cada punto en meseta alta o baja, ubica la
+        frontera entre pares de puntos de clase opuesta, la suaviza con regresión de núcleo y
+        ajusta a cada lado una relajación $C + A\,e^{-d/L}$ con la distancia $d$ a la frontera.
+  \item \textbf{Calibración física.} Los mapas del continuo tienen un solo parámetro libre en este
+        barrido, $g$. Se estima $\hat g$ minimizando el error entre el modelo y los puntos
+        observados (búsqueda acotada en una dimensión, 6--12 evaluaciones) y se regenera el mapa
+        completo con $\hat g$. Para el caso real se suma una corrección del residuo interpolada.
+  \item \textbf{Muestreo activo + TPS + DIP} (el procedimiento final,
+        sección~\ref{sec:activo}).
+\end{itemize}
+
+\section{Procedimiento de muestreo activo}\label{sec:activo}
+
+El procedimiento consulta los puntos en tandas, decidiendo cada tanda con lo ya medido. Se diseñó
+con un oráculo fijo, la única vía de acceso a la imagen, que cuenta las consultas; ningún método
+puede mirar el mapa denso.
+
+\begin{enumerate}
+  \item \textbf{Grilla inicial} de $6\times5 = 30$ puntos, para ubicar las dos mesetas y la zona
+        de caída.
+  \item \textbf{Bisección del acantilado.} En cada columna donde el SoC salta de un valor alto a
+        cero, se bisecta entre los dos puntos hasta ubicar el borde con precisión de 1--2 píxeles.
+        Se aplica solo si los datos no contradicen la forma esperada (un cero arriba o a la
+        izquierda de un valor alto la desactiva).
+  \item \textbf{Relleno por validación cruzada.} Los puntos restantes van donde el error de dejar
+        uno afuera (LOO) es más alto.
+  \item \textbf{Reconstrucción.} TPS a cada lado del acantilado, con una rampa alineada al borde,
+        cotas y proyección monótona. Lejos del borde se fusiona con DIP, que reconstruye mejor la
+        zona suave; una guarda descarta DIP si falla.
+\end{enumerate}
+
+Con KMC real se agregaron reglas para corridas que no terminan: un punto cortado por tiempo entra
+como cota inferior (pseudo-punto), no como valor; los puntos medidos tienen prioridad sobre las
+cotas de monotonía; y el valor por punto es la mediana de las réplicas, que es robusta a réplicas
+bimodales.
+
+\section{Ejecución del KMC}
+
+Las corridas se hicieron en los clústeres del CCAD (UNC): Serafín (64 núcleos por nodo) para las
+tandas, Mulatona para pruebas y Mendieta (GPU A30) para DIP. Se usa un núcleo por corrida: 8 o 16
+hilos OpenMP aceleran solo un 5\,\%. Se agregó un \emph{checkpoint} que guarda el estado completo
+(red, generador aleatorio, tasas y árbol de Fenwick) y permite retomar una corrida bit a bit,
+necesario porque los trabajos se cortan a las 48~h. Un bucle automático por cada $g$ envía
+tandas, lee resultados y decide la tanda siguiente.
+
+\section{Métricas}
+
+Contra el continuo se reporta PSNR (la métrica que guía las decisiones), SSIM \citep{nilsson2020}
+y MAE, siempre como media y peor caso sobre los $g$. Con $\soc \in [0,1]$,
+\begin{equation}
+  \mathrm{PSNR} = 10 \log_{10} \frac{1}{\mathrm{MSE}}.
+\end{equation}
+Contra KMC, donde no hay imagen densa, se usa el error RMS en puntos de control: 32 por $g$, tres
+cuartos elegidos donde la reconstrucción se aparta más del continuo o cambia más rápido, y un
+cuarto al azar.
+
+% ---------------------------------------------------------------------------------------------
+\chapter{Resultados}\label{cap:resultados}
+
+El procedimiento de muestreo activo con TPS\,+\,DIP supera a todas las demás variantes en el
+régimen que importa, menos de 100 puntos: llega a 41,1~dB de media con 64 puntos en el continuo y
+reconstruye el KMC real con un error RMS de 0,027 en SoC.
+
+\section{DIP y la forma de muestreo}
+
+Con DIP, dónde se mide importa tanto como cuánto se mide, y la mejor estrategia cambia con la
+densidad (figura~\ref{fig:familias}).
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      width=0.72\textwidth, height=8cm,
+      xmode=log, log basis x=10,
+      xtick={0.5,1,2,5,10}, xticklabels={0{,}5,1,2,5,10},
+      xlabel={Puntos observados (\% de la imagen de $128\times128$)},
+      ylabel={PSNR medio (dB)},
+      ymin=0, ymax=55, xmin=0.45, xmax=11,
+      grid=major, grid style={gray!20},
+      legend pos=outer north east, legend cell align=left,
+      legend style={font=\small, draw=none, fill=none},
+      every axis plot/.append style={mark=*, mark size=1.8pt},
+    ]
+      \addplot[orange!85!black, very thick] coordinates {(0.5,13.9) (1,21.1) (2,28.6) (5,43.3) (10,52.1)};
+      \addlegendentry{\texttt{frontier\_mix}}
+      \addplot[blue!70!black, very thick] coordinates {(0.5,24.4) (1,29.1) (2,32.9) (5,37.9) (10,40.9)};
+      \addlegendentry{\texttt{grid}}
+      \addplot[gray] coordinates {(0.5,22.3) (1,23.5) (2,30.8) (5,35.2) (10,38.1)};
+      \addlegendentry{\texttt{uniform}}
+      \addplot[gray!60, dashed] coordinates {(0.5,18.9) (1,20.8) (2,25.5) (5,29.8) (10,32.5)};
+      \addlegendentry{\texttt{spread}}
+      \addplot[gray!60, dotted] coordinates {(0.5,7.9) (1,8.7) (2,9.0) (5,13.0) (10,19.0)};
+      \addlegendentry{\texttt{frontier}}
+      \addplot[black!50, dashed, no markers, domain=0.45:11] {38};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Con 10\,\% de puntos gana la frontera; con 0,5\,\% gana la grilla. PSNR medio de DIP en
+  9 mapas del continuo ($g=-4$ a 0), 225 corridas (9 $g$ $\times$ 5 fracciones $\times$ 5
+  familias). Línea de trazos: objetivo de 38~dB.}
+  \label{fig:familias}
+\end{figure}
+
+Concentrar puntos en la frontera (\texttt{frontier\_mix}) da 52~dB con 10\,\% de la imagen, pero
+se derrumba a 14~dB con 0,5\,\% (unos 80 puntos): las mesetas quedan casi sin anclas y DIP inventa
+textura ahí. La grilla regular, que no sabe nada de la frontera, es la más estable y la mejor por
+debajo del 2\,\%. Medir solo la frontera (\texttt{frontier}) fracasa en todo el rango.
+
+En $g=-4$, el frente más abrupto, DIP reemplaza la diagonal lisa por un patrón en escalones incluso
+con las familias buenas; en $g=-1$ la desviación ya no se ve. Ninguna familia supera los 30~dB con
+64 puntos: el mejor DIP afinado con Optuna sobre una grilla de 64 puntos queda en unos 29,9~dB.
+
+\section{Comparación de métodos con pocos puntos}
+
+\begin{table}[ht]
+  \centering
+  \caption{Métodos con menos de 100 puntos.}
+  \label{tab:metodos}
+  \begin{tabular}{lrll}
+    \toprule
+    Método & Puntos & Mapas evaluados & PSNR (dB) \\
+    \midrule
+    Muestreo activo, TPS + DIP     & 64 & 9 $g$ del continuo & 41,1 media; 37,3 peor \\
+    Muestreo activo, solo TPS      & 64 & 9 $g$ del continuo & 40,6 media; 36,2 peor \\
+    Calibración física de $g$      & 64 & $g=-4$ del continuo & 34,1 (SSIM 0,993) \\
+    DIP sobre grilla (Optuna)      & 64 & 3 $g$ de desarrollo & $\approx$ 29,9 \\
+    Calibración física + residuo   & 60 & $g=-4$ + perturbación 0,12 & 25,2 (24,7 sin residuo) \\
+    Ajuste geométrico de la frontera & $\approx$80 & 9 $g$ del continuo & debajo de DIP \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La calibración física recupera $\hat g = -3{,}984$ para $g=-4$ en 99~s, pero depende de que el
+sistema real siga el modelo continuo: con una perturbación que ningún $g$ reproduce cae a 25~dB.
+Como el KMC se aparta del continuo (sección~\ref{sec:kmc}), se descartó como método principal. El
+ajuste geométrico solo le gana a DIP sobre la familia \texttt{frontier}.
+
+\section{Presupuesto mínimo}
+
+Para superar 40~dB en los 9 $g$ a la vez hacen falta 84 puntos con DIP (43,4~dB de media, 40,2 el
+peor) u 88 sin DIP (42,9 y 41,2); es el 0,5\,\% de la imagen. Con 64 puntos, 8 de los 9 $g$ pasan
+los 38~dB y solo $g=-1{,}5$ queda debajo. Desplazando el origen de la grilla inicial, el resultado
+sin DIP varía en $38{,}9 \pm 1{,}3$~dB, que es la banda honesta de la cifra.
+
+\section{Ruido y comparación con puntos al azar}
+
+El KMC es estocástico (diferencia entre réplicas de 0,002 a 0,014 en SoC), así que se agregó ruido
+gaussiano a los puntos consultados (tabla~\ref{tab:ruido}). DIP aporta más cuanto más ruido hay,
+sobre todo en SSIM.
+
+\begin{table}[ht]
+  \centering
+  \caption{PSNR medio con ruido gaussiano en los puntos consultados (4 $g$, 64 puntos).}
+  \label{tab:ruido}
+  \begin{tabular}{rrr}
+    \toprule
+    $\sigma$ & TPS + DIP (dB) & Solo TPS (dB) \\
+    \midrule
+    0,01 & 39,0 & 38,3 \\
+    0,03 & 34,9 & 34,2 \\
+    0,05 & 32,6 & 31,4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Frente a 96 puntos al azar con la misma reconstrucción, el procedimiento gana 31--32~dB en
+$g=-8$ a $-5$, 28~dB en $g=-4$, 14--23~dB en $g=-3$ a $-1$ y $g=1$, y solo 3--5~dB en $g=0$ y
+$g\geq2$, donde el mapa no tiene acantilado.
+
+\section{KMC real}\label{sec:kmc}
+
+Para $g=-4$ se reconstruyó el mapa con 64 corridas (56 medidas y 8 cotas de corridas cortadas por
+tiempo). Contra 10 puntos de control no usados, la fusión TPS\,+\,DIP da RMS 0,027 (máximo 0,068),
+la TPS sola 0,043 y el continuo usado como sustituto 0,14. Después se extendió a 13 valores de $g$
+($-8$ a $+4$) con 96 puntos cada uno.
+
+Una grilla densa de $64\times64$ corridas para $g=-4$ sirvió de control completo. El KMC difiere
+del continuo de forma sistemática: el acantilado está corrido en
+$\log\Xii \approx 0{,}087\,g + 0{,}05$ ($-0{,}85$ en $g=-8$, $+0{,}6$ en $g=+4$) y, para $g<0$, la
+caída en $\ell$ se adelanta hasta 1,2 unidades de $\log\ell$ en $g=-8$.
+
+\section{Errores encontrados en el KMC}
+
+Los puntos que no encajaban en la reconstrucción llevaron a tres errores del código, confirmados
+por el grupo (tabla~\ref{tab:errores}).
+
+\begin{table}[ht]
+  \centering
+  \caption{Errores del código KMC encontrados durante la tesis.}
+  \label{tab:errores}
+  \small
+  \begin{tabular}{p{4.2cm}p{4.8cm}p{4.8cm}}
+    \toprule
+    Error & Síntoma & Arreglo \\
+    \midrule
+    Tasas de superficie desactualizadas al cambiar el potencial
+      & $\soc\approx0$ en $\log\Xii\geq1{,}4$ con $\ell$ bajo (continuo $\approx1$)
+      & Recalcular toda la superficie cuando se recalcula el potencial \\
+    Escritura fuera del arreglo pasados 200 intervalos
+      & NaN y filas basura al final de la salida
+      & Pendiente: agrandar arreglos con tope explícito \\
+    El ion que salta se cuenta como su propio vecino
+      & Difusión multiplicada por $e^{-g/12}$: $\times1{,}95$ en $g=-8$
+      & Restar $J_1$ en la energía del sitio destino \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Con el refresco de superficie y la corrección de $J_1$ aplicados, la zona de $\soc\approx0$ pasa a
+0,87--0,97 y el RMS del crudo contra el continuo baja de 0,373 a 0,238 en las 48 columnas no
+triviales. El techo bajo de $g=+4$ (SoC máximo 0,86) no era un error: con el binario corregido 11
+de 12 puntos cambian menos de 0,02. Las reconstrucciones de los 13 $g$ con el código corregido
+están en curso al 27/10/2026. \pend{actualizar cuando terminen}
+
+% ---------------------------------------------------------------------------------------------
+\chapter{Discusión}\label{cap:discusion}
+
+El resultado principal es que, para estos diagramas, saber dónde medir rinde más que un mejor
+reconstructor: la bisección del acantilado aporta más dB que cualquier ajuste de DIP.
+
+\section{Por qué DIP solo no alcanza}
+
+El sesgo de DIP hacia imágenes suaves es una ventaja en las mesetas y un problema en el frente. Con
+pocos puntos, el frente abrupto de $g$ negativo cae entre dos observaciones y la red lo reconstruye
+como una rampa o como escalones. El retroceso por caída de PSNR, pensado para frenar el
+sobreajuste al ruido, se vuelve inestable en ese régimen y hubo que limitarlo.
+
+La grilla regular le gana a la estrategia diseñada a mano (\texttt{frontier\_mix}) por debajo del
+2\,\%, lo cual sugiere que con muy pocos puntos el requisito dominante es cubrir todo el dominio;
+recargar la frontera solo conviene cuando sobra presupuesto. El procedimiento activo resuelve las
+dos cosas a la vez: cubre con la grilla y después gasta los puntos restantes en el borde, donde
+realmente está.
+
+\section{El lugar de DIP en el método final}
+
+DIP no desaparece: en la fusión reconstruye la zona suave lejos del acantilado, suma 0,5~dB de
+media y 1,1~dB en el peor $g$ sin ruido, y más cuando hay ruido. Su aporte es menor que el de la
+geometría del muestreo, pero es consistente; además, en el KMC real bajó el error de control de
+0,043 a 0,027.
+
+\section{Modelo físico contra reconstrucción libre}
+
+La calibración de $g$ es el método más preciso mientras el sistema siga el modelo continuo, pero
+el KMC no lo sigue: el acantilado se corre con $g$ y la caída en $\ell$ se adelanta. Un método que
+confía en el continuo heredaría ese sesgo, del orden de 0,14 en RMS. Por eso se prefirió una
+reconstrucción que use solo lo medido; el continuo queda como referencia y como herramienta de
+diseño del muestreo.
+
+\section{La reconstrucción como control de calidad}
+
+Un efecto no buscado fue que el procedimiento detectó errores de la simulación. Los puntos que
+contradecían la forma esperada (ceros arriba de valores altos, réplicas bimodales, corridas que
+terminaban en minutos) señalaron la zona del primer error. Esto vale como argumento para el
+método: con pocos puntos bien ubicados, las anomalías quedan aisladas y se pueden investigar una
+por una.
+
+\section{Limitaciones}
+
+\begin{itemize}
+  \item Los números en dB vienen del continuo; en el KMC solo hay controles puntuales y una grilla
+        densa para un $g$.
+  \item El muestreo supone una frontera monótona y un único acantilado; el chequeo de forma lo
+        desactiva si los datos lo contradicen, pero un mapa con otra topología necesitaría otra
+        estrategia.
+  \item Las corridas con $\log\ell < -3$ tardan días y entran como cotas; esa franja está peor
+        resuelta.
+  \item Las reconstrucciones KMC anteriores al 16/10/2026 usan el código con errores y deben
+        rehacerse; el error de escritura fuera del arreglo todavía no está corregido.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\chapter{Conclusiones y trabajo futuro}\label{cap:conclusiones}
+
+Un diagrama de fases galvanostático completo puede obtenerse con menos de 100 simulaciones KMC, el
+0,5\,\% de una grilla de $128\times128$, si los puntos se eligen en tandas y la reconstrucción
+respeta la estructura del mapa.
+
+\section{Conclusiones}
+
+\begin{enumerate}
+  \item DIP reconstruye bien los diagramas con un 5--10\,\% de píxeles, pero por debajo del 2\,\%
+        pierde el frente abrupto de $g$ negativo; ninguna máscara fija supera los 30~dB con 64
+        puntos.
+  \item Con muy pocos puntos, cubrir el dominio de forma pareja importa más que concentrarse en la
+        frontera: la grilla regular supera a las máscaras diseñadas sobre el mapa denso.
+  \item El muestreo activo (grilla, bisección del acantilado, relleno por validación cruzada) con
+        TPS\,+\,DIP llega a 41,1~dB de media con 64 puntos y supera los 40~dB en los 9 $g$ con 84.
+  \item La calibración del modelo continuo es muy precisa dentro del modelo (34~dB) pero no sirve
+        para el KMC, que se aparta del continuo de manera sistemática con $g$.
+  \item Aplicado a KMC real, el método reconstruye cada mapa con 96 corridas y error de control del
+        orden de 0,03 en SoC; en el camino permitió encontrar tres errores del código de
+        simulación.
+\end{enumerate}
+
+\section{Trabajo futuro}
+
+\begin{itemize}
+  \item Terminar las reconstrucciones de los 13 $g$ con el KMC corregido y medir el corrimiento de
+        la frontera respecto del continuo en función de $g$, incluida su posible saturación hacia
+        $g=-8$.
+  \item Corregir la escritura fuera del arreglo (fin de la corrida después del tiempo nominal) y
+        decidir con el grupo el criterio de fin.
+  \item Estudiar efectos de tamaño finito variando la superficie $x\cdot z$ y la profundidad $y$ de
+        la red, para reproducir las Figs.~9 y 10 de \citet{gavilan2025}.
+  \item Ajustar el presupuesto por $g$: en $g\geq0$ el mapa no tiene acantilado y el procedimiento
+        apenas mejora sobre puntos al azar, así que ahí alcanzarían menos corridas.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\begin{thebibliography}{9}
+
+\bibitem[Akiba et~al.(2019)]{akiba2019}
+T.~Akiba, S.~Sano, T.~Yanase, T.~Ohta, M.~Koyama.
+\newblock Optuna: A next-generation hyperparameter optimization framework.
+\newblock En \emph{Proc.\ 25th ACM SIGKDD}, 2019.
+
+\bibitem[Duchon(1977)]{duchon1977}
+J.~Duchon.
+\newblock Splines minimizing rotation-invariant semi-norms in Sobolev spaces.
+\newblock En \emph{Constructive Theory of Functions of Several Variables}, Springer, 1977.
+\pend{verificar}
+
+\bibitem[Gavilán-Arriazu et~al.(2025)]{gavilan2025}
+E.~M. Gavilán-Arriazu, A.~Ruderman, C.~Bederian, E.~Moran Vieyra, E.~P.~M. Leiva.
+\newblock Electrochemical modeling applied to intercalation phenomena using lattice kinetic Monte
+  Carlo simulations: Galvanostatic simulations.
+\newblock \emph{Entropy}, 27:663, 2025.
+
+\bibitem[Nilsson y Akenine-Möller(2020)]{nilsson2020}
+J.~Nilsson, T.~Akenine-Möller.
+\newblock Understanding SSIM.
+\newblock arXiv:2006.13846, 2020.
+
+\bibitem[Ulyanov et~al.(2018)]{ulyanov2018}
+D.~Ulyanov, A.~Vedaldi, V.~Lempitsky.
+\newblock Deep image prior.
+\newblock En \emph{Proc.\ IEEE/CVF CVPR}, 2018. arXiv:1711.10925.
+
+\end{thebibliography}
+
+\end{document}

@@ -14,20 +14,25 @@ DIR=$1; NC=$2; read -ra CONT <<< "$3"; NREP=${NREP:-2}; KDIR=${KMC_DIR:-\$HOME/k
 q() { ssh -o BatchMode=yes $SRF "$@" 2>/dev/null; }
 pendientes() { q "cd $DIR && n=\$(( \$(tail -n +2 tanda.csv | grep -c .) * $NREP )); t=\$(cat runs/*/estado.txt 2>/dev/null | grep -c '^rc=0 '); echo \$((n - t))"; }
 for j in "${CONT[@]}"; do
-  while :; do
-    p=$(pendientes); [[ $p == 0 ]] && { echo "$(date): todas terminadas"; exit 0; }
-    st=$(q "squeue -h -j $j -o %T")
-    [[ -z $st ]] && st=$(q "sacct -n -X -j $j -o State | head -1 | tr -d ' '")  # vacio = red caida
-    [[ $st == RUNNING ]] && break
-    [[ $st == COMPLETED || $st == CANCELLED* || $st == FAILED || $st == TIMEOUT ]] && { echo "$(date): $j ya no esta ($st), sigo"; continue 2; }
-    sleep 600
-  done
-  q "cd $DIR && mkdir -p logs && nohup setsid srun --jobid=$j --overlap -N1 -n1 -c$NC --export=ALL,NREP=$NREP,KMC_DIR=$KDIR nice -n $NICE bash ~/kmc/kmc_largo.sh tanda.csv >> logs/step.out 2>> logs/step.err < /dev/null &" & pid=$!
-  sleep 30; kill $pid 2>/dev/null  # ssh no vuelve mientras srun vive (ver kmc_auto.run_step)
-  echo "$(date): tramo lanzado en $j ($p corridas pendientes)"
-  while [[ $(q "squeue -h -j $j -o %T") == RUNNING ]]; do
-    [[ $(pendientes) == 0 ]] && { echo "$(date): todas terminadas"; exit 0; }
-    sleep 600
+  while :; do  # si el contenedor se reencola (NODE_FAIL -> PENDING con el mismo ID), vuelve a esperarlo
+    while :; do
+      p=$(pendientes); [[ $p == 0 ]] && { echo "$(date): todas terminadas"; exit 0; }
+      st=$(q "squeue -h -j $j -o %T")
+      [[ -z $st ]] && st=$(q "sacct -n -X -j $j -o State | tail -1 | tr -d ' '")  # vacio = red caida
+      [[ $st == RUNNING ]] && break
+      [[ $st == COMPLETED || $st == CANCELLED* || $st == FAILED || $st == TIMEOUT ]] && { echo "$(date): $j ya no esta ($st), sigo"; continue 3; }
+      sleep 600
+    done
+    q "cd $DIR && mkdir -p logs && nohup setsid srun --jobid=$j --overlap -N1 -n1 -c$NC --export=ALL,NREP=$NREP,KMC_DIR=$KDIR nice -n $NICE bash ~/kmc/kmc_largo.sh tanda.csv >> logs/step.out 2>> logs/step.err < /dev/null &" & pid=$!
+    sleep 30; kill $pid 2>/dev/null  # ssh no vuelve mientras srun vive (ver kmc_auto.run_step)
+    echo "$(date): tramo lanzado en $j ($p corridas pendientes)"
+    while [[ $(q "squeue -h -j $j -o %T") == RUNNING ]]; do
+      [[ $(pendientes) == 0 ]] && { echo "$(date): todas terminadas"; exit 0; }
+      sleep 600
+    done
+    sleep 60; st=$(q "squeue -h -j $j -o %T")
+    [[ $st == PENDING || $st == REQUEUED || $st == CONFIGURING || $st == RUNNING ]] || break
+    echo "$(date): $j reencolado ($st), lo espero"
   done
   echo "$(date): termino $j"
 done

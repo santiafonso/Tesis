@@ -1,0 +1,1417 @@
+<title>Ion por ion</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: presentación por capítulos. Columna de relato que avanza de a un paso + escenario vivo (canvas) al lado. */
+:root {
+  --paper: #ECF0F3;      /* fondo: gris frío, como papel de laboratorio */
+  --panel: #FFFFFF;
+  --ink: #13202B;
+  --muted: #566676;
+  --line: #D2DAE1;
+  --li: #C81E3A;         /* litio: el rojo carmín de su llama */
+  --li-soft: #F6D6DC;
+  --e: #B87A00;          /* electrones / corte: ámbar */
+  --host: #8EA2B3;       /* el cristal que aloja al litio */
+  --host-soft: #DCE4EA;
+  --go: #1D7A58;
+  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0D141B; --panel: #141E28; --ink: #E3EBF1; --muted: #8E9FAD; --line: #24323F;
+    --li: #FF4C64; --li-soft: #3B1A22; --e: #F2B230; --host: #50657A; --host-soft: #1D2935; --go: #4CC79A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0D141B; --panel: #141E28; --ink: #E3EBF1; --muted: #8E9FAD; --line: #24323F;
+  --li: #FF4C64; --li-soft: #3B1A22; --e: #F2B230; --host: #50657A; --host-soft: #1D2935; --go: #4CC79A;
+  color-scheme: dark;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--paper); color: var(--ink); font: 17px/1.6 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 32px; padding-block: 22px 10px; }
+.brand { min-width: 0; max-width: 640px; }
+.kicker { margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--li); }
+.brand h1 { margin: 2px 0 4px; font: 800 clamp(34px, 5vw, 52px)/1 var(--display); letter-spacing: -0.03em; }
+.lead { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.chapters { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; min-width: 0; padding: 4px 2px 6px; }
+.chapters button { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: 500 13px var(--mono); cursor: pointer; font-variant-numeric: tabular-nums; }
+.chapters button.seen { color: var(--ink); border-color: var(--host); }
+.chapters button[aria-current="step"] { background: var(--li); border-color: var(--li); color: #fff; }
+.grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: start; padding-block: 10px 28px; }
+.story { min-width: 0; }
+.eyebrow { margin: 6px 0 0; font: 500 12px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.story h2 { margin: 4px 0 16px; font: 700 clamp(26px, 3vw, 36px)/1.08 var(--display); letter-spacing: -0.02em; text-wrap: balance; }
+.beats { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.beat { padding: 12px 16px; border-radius: 12px; border: 1px solid transparent; color: var(--muted); transition: background .35s, color .35s, border-color .35s; }
+.beat.now { background: var(--panel); border-color: var(--line); color: var(--ink); }
+.beat strong { color: var(--ink); }
+.beat.now strong { color: var(--li); }
+.math { font-family: var(--mono); font-size: .9em; background: var(--paper); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+.beat.now .math { background: var(--paper); }
+.stage { margin: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+canvas { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 3 / 2; touch-action: manipulation; border-radius: 10px; }
+.stage-ui { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 4px 0; }
+.stage-ui:empty { display: none; }
+.stage-ui button { font: 700 14px var(--body); border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.stage-ui button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); padding: 8px 4px 2px; }
+.pager { position: sticky; bottom: 0; z-index: 5; background: var(--paper); border-top: 1px solid var(--line); padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.pager-in { display: flex; align-items: center; gap: 14px; }
+.pager button { font: 700 15px var(--body); border-radius: 999px; padding: 9px 18px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); white-space: nowrap; }
+.pager button.primary { background: var(--li); border-color: var(--li); color: #fff; }
+#narr[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.pager button:disabled { opacity: .4; cursor: default; }
+.progress { flex: 1; height: 6px; border-radius: 3px; background: var(--host-soft); overflow: hidden; min-width: 40px; }
+.progress span { display: block; height: 100%; width: 0; background: var(--li); transition: width .35s; }
+.count { font: 500 13px var(--mono); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.foot { padding-block: 22px 40px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.foot p { margin: 0 0 6px; max-width: 80ch; }
+button:focus-visible { outline: 3px solid var(--e); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .grid { grid-template-columns: 1fr; gap: 16px; }
+  .stage { order: -1; position: static; }
+  .count { display: none; }
+}
+@media (max-width: 520px) {
+  .pager button { padding: 9px 14px; font-size: 14px; }
+  .pager .lbl { display: none; }
+  #next .lbl { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beat, .progress span { transition: none; }
+}
+</style>
+
+<header class="top wrap">
+  <div class="brand">
+    <p class="kicker">Explicado desde cero</p>
+    <h1>Ion por ion</h1>
+    <p class="lead">Cómo se llena una batería por dentro y cómo se simula de a un átomo. Basado en el paper de Gavilán-Arriazu, Ruderman, Bederian, Moran Vieyra y Leiva (<i>Entropy</i>, 2025) y en lo que hacemos en la tesis.</p>
+  </div>
+  <nav class="chapters" id="chapters" aria-label="Capítulos"></nav>
+</header>
+
+<main class="grid wrap" id="main">
+  <section class="story" aria-live="polite">
+    <p class="eyebrow" id="eyebrow"></p>
+    <h2 id="title"></h2>
+    <ol class="beats" id="beats"></ol>
+  </section>
+  <figure class="stage" id="stage">
+    <canvas id="cv" role="img" aria-label=""></canvas>
+    <div class="stage-ui" id="ui"></div>
+    <figcaption id="cap"></figcaption>
+  </figure>
+</main>
+
+<nav class="pager" aria-label="Avanzar">
+  <div class="wrap pager-in">
+    <button id="prev" type="button" aria-label="Anterior">←<span class="lbl"> Anterior</span></button>
+    <button id="narr" type="button" aria-pressed="false" aria-label="Narrar con voz" hidden>▶<span class="lbl"> Narrar</span></button>
+    <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+    <span class="count" id="count"></span>
+    <button id="next" type="button" class="primary" aria-label="Siguiente"><span class="lbl">Siguiente </span>→</button>
+  </div>
+</nav>
+
+<footer class="wrap foot">
+  <p>Paper: E. M. Gavilán-Arriazu, A. Ruderman, C. Bederian, E. Moran Vieyra, E. P. M. Leiva, “Electrochemical Modeling Applied to Intercalation Phenomena Using Lattice Kinetic Monte Carlo Simulations: Galvanostatic Simulations”, <i>Entropy</i> 27, 663 (2025).</p>
+  <p>Los mapas son del modelo continuo, calculados con galpynostatic (corte en −0,15 V). Las simulaciones de esta página corren en tu navegador con una versión chica del mismo algoritmo kMC: cajas más chicas que las del paper, así que tiemblan más.</p>
+  <p>Teclado: → avanza, ← retrocede. “Narrar” lee cada paso en voz alta con la voz sintética de tu navegador y avanza sola, como un video; la voz depende del dispositivo (en Edge, Chrome y los Apple suelen venir voces naturales en español).</p>
+</footer>
+
+<script>
+(() => {
+"use strict";
+// ============================================================ canvas, tokens, helpers
+const W = 720, H = 480;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let DPR = 1;
+function fit() { DPR = Math.min(2, window.devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; }
+fit();
+addEventListener("resize", () => { if (Math.min(2, window.devicePixelRatio || 1) !== DPR) fit(); });
+
+const C = {};
+function readTokens() {
+  const s = getComputedStyle(document.documentElement);
+  ["paper", "panel", "ink", "muted", "line", "li", "li-soft", "e", "host", "host-soft", "go"].forEach(k => C[k] = s.getPropertyValue("--" + k).trim());
+}
+readTokens();
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readTokens); } catch (e) {}
+new MutationObserver(readTokens).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+
+const FD = (s, w = 700) => `${w} ${s}px "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif`;
+const FB = (s, w = 400) => `${w} ${s}px "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif`;
+const FM = (s, w = 400) => `${w} ${s}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
+
+function txt(s, x, y, font, color, align = "left", base = "alphabetic") { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(s, x, y); }
+function dot(x, y, r, color) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); }
+function ring(x, y, r, color, lw = 1) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke(); }
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function line(x1, y1, x2, y2, color, lw = 1, dash) { ctx.beginPath(); ctx.setLineDash(dash || []); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke(); ctx.setLineDash([]); }
+function arrow(x1, y1, x2, y2, color, lw = 2, head = 8) {
+  line(x1, y1, x2, y2, color, lw);
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - head * Math.cos(a - 0.45), y2 - head * Math.sin(a - 0.45));
+  ctx.lineTo(x2 - head * Math.cos(a + 0.45), y2 - head * Math.sin(a + 0.45));
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+}
+function pill(s, x, y, font, bg, fg, align = "center") {
+  ctx.font = font; const w = ctx.measureText(s).width + 20, h = 26;
+  const x0 = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+  rr(x0, y - h / 2, w, h, 13); ctx.fillStyle = bg; ctx.fill();
+  txt(s, x0 + w / 2, y + 1, font, fg, "center", "middle");
+}
+function ion(x, y, r = 8) {
+  dot(x, y, r, C.li);
+  if (r >= 6) { line(x - r * 0.45, y, x + r * 0.45, y, "#fff", 1.6); line(x, y - r * 0.45, x, y + r * 0.45, "#fff", 1.6); }
+}
+function vtext(s, x, y, font, color) { ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2); txt(s, 0, 0, font, color, "center", "middle"); ctx.restore(); }
+const nf = (v, d = 2) => (v < 0 && +Math.abs(v).toFixed(d) !== 0 ? "−" : "") + Math.abs(v).toFixed(d).replace(".", ",");
+const pct = v => Math.round(v * 100) + " %";
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+const seed = () => (Math.random() * 2147483647) | 0;
+const thous = n => Math.round(n).toLocaleString("es-AR");
+
+// ============================================================ the kMC engine (same algorithm as the paper)
+// Sites in a nx × ny × nz box. y = depth: y = 0 touches the electrolyte, y = ny−1 is the wall.
+// Periodic in x and z. Time unit = the time a full charge takes at the imposed current.
+const KT_V = 0.025693, MU_CUT = 0.15 / KT_V;
+function rng(sd) { let a = sd >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+class Lattice {
+  constructor(o) {
+    this.nx = o.nx; this.ny = o.ny; this.nz = o.nz; this.g = o.g || 0; this.logXi = o.logXi; this.logEll = o.logEll;
+    this.avgCut = !!o.avgCut; this.bins = o.bins || 200;
+    const nx = this.nx, ny = this.ny, nz = this.nz, N = nx * ny * nz;
+    this.N = N; this.S = nx * nz; this.rand = rng(o.seed || 1);
+    this.occ = new Uint8Array(N); this.nb = new Uint8Array(N); this.list = new Int32Array(N); this.pos = new Int32Array(N).fill(-1); this.n = 0;
+    this.nbr = new Int32Array(N * 6);
+    const id = (yy, xx, zz) => yy + ny * (xx + nx * zz);
+    for (let i = 0; i < N; i++) {
+      const y = i % ny, r = (i / ny) | 0, x = r % nx, z = (r / nx) | 0;
+      this.nbr[i * 6] = y + 1 < ny ? id(y + 1, x, z) : -1;
+      this.nbr[i * 6 + 1] = y > 0 ? id(y - 1, x, z) : -1;
+      this.nbr[i * 6 + 2] = id(y, (x + 1) % nx, z);
+      this.nbr[i * 6 + 3] = id(y, (x + nx - 1) % nx, z);
+      this.nbr[i * 6 + 4] = nz > 1 ? id(y, x, (z + 1) % nz) : -1;
+      this.nbr[i * 6 + 5] = nz > 1 ? id(y, x, (z + nz - 1) % nz) : -1;
+    }
+    this.surf = new Int32Array(this.S); for (let s = 0; s < this.S; s++) this.surf[s] = ny * s;
+    // From the two scalable numbers to microscopic rates (eqs. 9, 10, 24, 36 with a = d0 = 1):
+    this.Ghop = ny * ny / Math.pow(10, this.logEll);              // jump rate to one neighbour
+    this.k = Math.pow(10, this.logXi) * Math.sqrt(this.Ghop);     // insertion rate constant per surface site
+    this.I = N;                                                   // ions per unit time: full in t = 1
+    this.J = this.g / 6; this.hb = Math.exp(2.5 * Math.abs(this.J));
+    this.t = 0; this.mu = 0; this.y = 1; this.dirty = true; this.done = null; this.events = 0;
+    this.trace = []; this.binW = 1 / this.bins; this.binEnd = this.binW; this.bMu = 0; this.bT = 0; this.last = null;
+  }
+  set(i, v) {
+    if (v) { this.occ[i] = 1; this.pos[i] = this.n; this.list[this.n++] = i; }
+    else { this.occ[i] = 0; const p = this.pos[i], l = this.list[--this.n]; this.list[p] = l; this.pos[l] = p; this.pos[i] = -1; }
+    const d = v ? 1 : -1; for (let q = 0; q < 6; q++) { const j = this.nbr[i * 6 + q]; if (j >= 0) this.nb[j] += d; }
+  }
+  sums() {
+    let CC = 0, CD = 0; const J = this.J;
+    if (J === 0) { for (let s = 0; s < this.S; s++) this.occ[this.surf[s]] ? CD++ : CC++; }
+    else for (let s = 0; s < this.S; s++) { const i = this.surf[s]; if (this.occ[i]) CD += Math.exp(0.5 * J * this.nb[i]); else CC += Math.exp(-0.5 * J * this.nb[i]); }
+    this.CC = CC; this.CD = CD;
+  }
+  pickSurf(empty, target) {
+    const J = this.J; let acc = 0, lastI = -1;
+    for (let s = 0; s < this.S; s++) {
+      const i = this.surf[s]; if (!!this.occ[i] === empty) continue; lastI = i;
+      acc += J === 0 ? 1 : Math.exp((empty ? -0.5 : 0.5) * J * this.nb[i]); if (acc >= target) return i;
+    }
+    return lastI;
+  }
+  step() {
+    this.last = null;
+    if (this.done) return;
+    if (this.dirty) {
+      // galvanostatic condition: in − out = I  ->  quadratic in y = e^(mu/2kT)
+      this.sums(); this.dirty = false;
+      if (this.CC <= 0) { this.finish("lleno"); return; }
+      const k = this.k, I = this.I;
+      this.y = (I + Math.sqrt(I * I + 4 * k * k * this.CC * this.CD)) / (2 * k * this.CC);
+      this.mu = 2 * Math.log(this.y);
+      if (!this.avgCut && this.mu >= MU_CUT) { this.finish("corte"); return; }
+    }
+    const Rin = this.k * this.y * this.CC, Rout = this.k * this.CD / this.y, Rh = this.Ghop * this.hb * 6 * this.n, R = Rin + Rout + Rh;
+    this.advance(-Math.log(1 - this.rand()) / R); if (this.done) return;
+    this.events++;
+    const r = this.rand() * R, ny = this.ny;
+    if (r < Rin) { const i = this.pickSurf(true, (r / Rin) * this.CC); this.set(i, 1); this.dirty = true; this.last = { type: 0, i }; }
+    else if (r < Rin + Rout) { const i = this.pickSurf(false, ((r - Rin) / Rout) * this.CD); this.set(i, 0); this.dirty = true; this.last = { type: 1, i }; }
+    else {
+      const i = this.list[(this.rand() * this.n) | 0], j = this.nbr[i * 6 + ((this.rand() * 6) | 0)];
+      if (j < 0 || this.occ[j]) return;
+      if (this.J !== 0) { const dU = this.J * (this.nb[j] - 1 - this.nb[i]); if (this.rand() > Math.exp(-0.5 * dU) / this.hb) return; }
+      this.set(i, 0); this.set(j, 1); this.last = { type: 2, i, j };
+      const yi = i % ny, yj = j % ny;
+      if (yi === 0 || yj === 0 || (this.J !== 0 && (yi === 1 || yj === 1))) this.dirty = true;
+    }
+  }
+  advance(dt) {
+    while (this.t + dt >= this.binEnd) {
+      const part = this.binEnd - this.t; this.bMu += this.mu * part; this.bT += part; dt -= part; this.t = this.binEnd;
+      const m = this.bMu / this.bT; this.trace.push([this.n / this.N, -m * KT_V]); this.bMu = 0; this.bT = 0; this.binEnd += this.binW;
+      if (this.avgCut && m >= MU_CUT) { this.finish("corte"); return; }
+      if (this.t > 1.2) { this.finish("tiempo"); return; }
+    }
+    this.bMu += this.mu * dt; this.bT += dt; this.t += dt;
+  }
+  finish(why) { this.done = why; this.socFinal = this.n / this.N; }
+  get soc() { return this.n / this.N; }
+  get phi() { return this.trace.length ? this.trace[this.trace.length - 1][1] : -this.mu * KT_V; }
+}
+function runBudget(s, simDt, ms = 10, cb) {
+  const tEnd = s.t + simDt, t0 = performance.now(); let c = 0;
+  while (!s.done && s.t < tEnd) {
+    s.step(); if (cb && s.last) cb(s.last);
+    if ((++c & 1023) === 0 && performance.now() - t0 > ms) break;
+  }
+  return c;
+}
+
+// ============================================================ lattice drawing
+function cen(s, X0, Y0, cell, i) { const y = i % s.ny, x = ((i / s.ny) | 0) % s.nx; return [X0 + (y + 0.5) * cell, Y0 + (x + 0.5) * cell]; }
+function easeVis(vis, s, dt) { const f = Math.min(1, dt * 12); for (let k = 0; k < vis.length; k++) vis[k] += (s.occ[k] - vis[k]) * f; }
+function drawSlice(s, X0, Y0, cell, o = {}) {
+  const nx = s.nx, ny = s.ny, Hh = nx * cell, r = cell * 0.36, T = o.T || 0;
+  ctx.save(); ctx.globalAlpha *= 0.7; ctx.fillStyle = C["li-soft"]; ctx.fillRect(X0 - 36, Y0 - 4, 30, Hh + 8); ctx.restore();
+  const nf_ = Math.max(3, (nx / 3) | 0);
+  for (let k = 0; k < nf_; k++) ion(X0 - 21 + Math.sin(T * 1.3 + k * 2.1) * 5, Y0 + ((k + 0.5) / nf_) * Hh + Math.sin(T * 0.8 + k) * cell * 0.4, Math.max(3.5, r * 0.8));
+  if (o.entrance) { ctx.save(); ctx.globalAlpha *= 0.16 + 0.06 * Math.sin(T * 3); ctx.fillStyle = C.e; ctx.fillRect(X0, Y0, cell, Hh); ctx.restore(); }
+  ctx.fillStyle = C.host; ctx.fillRect(X0 + ny * cell + 2, Y0 - 4, 8, Hh + 8);
+  for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) {
+    const i = y + ny * x, cx = X0 + (y + 0.5) * cell, cy = Y0 + (x + 0.5) * cell;
+    ring(cx, cy, r, C.host, 1);
+    const v = o.vis ? o.vis[i] : s.occ[i];
+    if (v > 0.04) ion(cx, cy, r * Math.min(1, v));
+  }
+}
+function drawProfile(s, X0, Y0, cell, h) {
+  const { nx, ny, nz } = s;
+  for (let y = 0; y < ny; y++) {
+    let c = 0; for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) c += s.occ[y + ny * (x + nx * z)];
+    const f = c / (nx * nz);
+    ctx.fillStyle = C["host-soft"]; ctx.fillRect(X0 + y * cell + 1, Y0, cell - 2, h);
+    ctx.fillStyle = C.li; ctx.fillRect(X0 + y * cell + 1, Y0 + h * (1 - f), cell - 2, h * f);
+  }
+}
+
+// ============================================================ charts
+const PX = (r, xr, v) => r.x + (v - xr[0]) / (xr[1] - xr[0]) * r.w;
+const PY = (r, yr, v) => r.y + r.h - (v - yr[0]) / (yr[1] - yr[0]) * r.h;
+function polyline(r, xr, yr, pts, color, lw = 2, dash) {
+  if (pts.length < 2) return;
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y - 2, r.w, r.h + 4); ctx.clip();
+  ctx.beginPath(); ctx.setLineDash(dash || []);
+  pts.forEach((p, k) => { const x = PX(r, xr, p[0]), y = PY(r, yr, p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+}
+const VX = [0, 1], VY = [-0.2, 0.15];
+const phiEq = x => KT_V * Math.log((1 - x) / x);
+const EQ = []; for (let k = 1; k < 400; k++) { const x = k / 400; EQ.push([x, phiEq(x)]); } EQ.push([0.999, phiEq(0.999)]);
+function voltChart(r, o = {}) {
+  const small = r.h < 200, f = small ? 9 : 10;
+  for (const v of [-0.15, -0.1, -0.05, 0, 0.05, 0.1]) {
+    if (small && (v === -0.05 || v === 0.05)) continue;
+    const y = PY(r, VY, v); line(r.x, y, r.x + r.w, y, C.line, 1);
+    txt(nf(v, 2) + " V", r.x - 6, y, FM(f), C.muted, "right", "middle");
+  }
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) txt(Math.round(v * 100) + " %", PX(r, VX, v), r.y + r.h + 13, FM(f), C.muted, "center", "middle");
+  line(r.x, r.y + r.h, r.x + r.w, r.y + r.h, C.muted, 1);
+  if (!small) txt("Estado de carga (SoC)", r.x + r.w / 2, r.y + r.h + 32, FB(12, 700), C.muted, "center", "middle");
+  txt("Voltaje", r.x - 6, r.y - 12, FB(12, 700), C.muted, "left", "middle");
+  const yc = PY(r, VY, -0.15); line(r.x, yc, r.x + r.w, yc, C.e, 2, [6, 5]);
+  txt("corte", r.x + r.w - 4, yc - 7, FB(11, 700), C.e, "right");
+  if (o.eq) {
+    polyline(r, VX, VY, EQ, C.host, 2, [3, 4]);
+    if (!small) txt("equilibrio (Langmuir)", PX(r, VX, 0.1), PY(r, VY, phiEq(0.1)) - 10, FB(11), C.muted, "left");
+  }
+  for (const t of (o.traces || [])) polyline(r, VX, VY, t.pts, t.color, t.lw || 2.5);
+}
+
+// ============================================================ maps (continuum model, galpynostatic)
+const MAPS = /*MAPS*/;
+const STOPS = [[0, [23, 32, 46]], [0.2, [47, 58, 115]], [0.4, [122, 47, 114]], [0.6, [201, 48, 74]], [0.8, [238, 138, 44]], [1, [248, 222, 133]]];
+function cmap(v) {
+  v = clamp(v, 0, 1);
+  for (let k = 1; k < STOPS.length; k++) if (v <= STOPS[k][0]) {
+    const [a, ca] = STOPS[k - 1], [b, cb] = STOPS[k], f = (v - a) / (b - a);
+    return ca.map((c, i) => Math.round(c + (cb[i] - c) * f));
+  }
+  return STOPS[STOPS.length - 1][1];
+}
+const rgb = a => `rgb(${a[0]},${a[1]},${a[2]})`;
+const MAPV = {}, MAPC = {};
+function mapArr(g) { if (!MAPV[g]) { const s = MAPS[g], a = new Float32Array(4096); for (let k = 0; k < 4096; k++) a[k] = (s.charCodeAt(k) - 48) / 74; MAPV[g] = a; } return MAPV[g]; }
+function mapCanvas(g) {
+  if (MAPC[g]) return MAPC[g];
+  const a = mapArr(g), c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"), im = x.createImageData(64, 64);
+  for (let r = 0; r < 64; r++) for (let q = 0; q < 64; q++) {
+    const [R, G, B] = cmap(a[r * 64 + q]), o = ((63 - r) * 64 + q) * 4;
+    im.data[o] = R; im.data[o + 1] = G; im.data[o + 2] = B; im.data[o + 3] = 255;
+  }
+  x.putImageData(im, 0, 0); return MAPC[g] = c;
+}
+function mapVal(g, lx, le) {
+  const a = mapArr(g), fc = clamp((le + 4) / 6 * 64 - 0.5, 0, 63), fr = clamp((lx + 4) / 6 * 64 - 0.5, 0, 63);
+  const c0 = Math.floor(fc), r0 = Math.floor(fr), c1 = Math.min(63, c0 + 1), r1 = Math.min(63, r0 + 1), u = fc - c0, w = fr - r0;
+  return (a[r0 * 64 + c0] * (1 - u) + a[r0 * 64 + c1] * u) * (1 - w) + (a[r1 * 64 + c0] * (1 - u) + a[r1 * 64 + c1] * u) * w;
+}
+const FULL = [-4, 2, -4, 2]; // [log l min, max, log Xi min, max]
+const mX = (r, le, v = FULL) => r.x + (le - v[0]) / (v[1] - v[0]) * r.w;
+const mY = (r, lx, v = FULL) => r.y + (v[3] - lx) / (v[3] - v[2]) * r.h;
+const mInv = (r, x, y, v = FULL) => ({ le: v[0] + (x - r.x) / r.w * (v[1] - v[0]), lx: v[3] - (y - r.y) / r.h * (v[3] - v[2]) });
+function drawMap(g, r, o = {}) {
+  const v = o.view || FULL;
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  if (o.alpha != null) ctx.globalAlpha = o.alpha;
+  if (o.clipW != null) { ctx.beginPath(); ctx.rect(r.x, r.y, o.clipW, r.h); ctx.clip(); }
+  const sx = (v[0] + 4) / 6 * 64, sw = (v[1] - v[0]) / 6 * 64, sy = (2 - v[3]) / 6 * 64, sh = (v[3] - v[2]) / 6 * 64;
+  ctx.drawImage(mapCanvas(g), sx, sy, sw, sh, r.x, r.y, r.w, r.h); ctx.restore();
+  if (o.axes === false) return;
+  const step = o.step || 1, f = o.font || 10;
+  for (let t = Math.ceil(v[0] / step) * step; t <= v[1] + 1e-9; t += step) { const x = mX(r, t, v); line(x, r.y + r.h, x, r.y + r.h + 4, C.muted, 1); txt(nf(t, step < 1 ? 1 : 0), x, r.y + r.h + 14, FM(f), C.muted, "center", "middle"); }
+  for (let t = Math.ceil(v[2] / step) * step; t <= v[3] + 1e-9; t += step) { const y = mY(r, t, v); line(r.x - 4, y, r.x, y, C.muted, 1); txt(nf(t, step < 1 ? 1 : 0), r.x - 7, y, FM(f), C.muted, "right", "middle"); }
+  txt("log ℓ", r.x + r.w / 2, r.y + r.h + 30, FB(12, 700), C.muted, "center", "middle");
+  vtext("log Ξ", r.x - (step < 1 ? 42 : 34), r.y + r.h / 2, FB(12, 700), C.muted);
+}
+function colorbar(x, y, h) {
+  for (let k = 0; k < h; k++) { ctx.fillStyle = rgb(cmap(1 - k / h)); ctx.fillRect(x, y + k, 14, 1.2); }
+  txt("100 % lleno", x + 20, y + 6, FB(11, 700), C.ink, "left", "middle");
+  txt("50 %", x + 20, y + h / 2, FB(11), C.muted, "left", "middle");
+  txt("0 % vacío", x + 20, y + h - 6, FB(11, 700), C.ink, "left", "middle");
+}
+function mapTip(r, hv, g, v = FULL) {
+  if (!hv) return;
+  const x = mX(r, hv.le, v), y = mY(r, hv.lx, v);
+  ring(x, y, 6, "#fff", 2);
+  const s = `log Ξ ${nf(hv.lx, 2)} · log ℓ ${nf(hv.le, 2)} · ${pct(mapVal(g, hv.lx, hv.le))}`;
+  ctx.font = FM(11); const w = ctx.measureText(s).width + 16;
+  const bx = clamp(x - w / 2, 4, W - w - 4), by = y > r.y + 40 ? y - 34 : y + 14;
+  rr(bx, by, w, 22, 6); ctx.fillStyle = "rgba(10,14,20,.86)"; ctx.fill();
+  txt(s, bx + 8, by + 11, FM(11), "#fff", "left", "middle");
+}
+
+// ============================================================ scenes
+const SCN = {};
+
+// ---- 1. battery
+function along(P, s) {
+  for (let k = 1; k < P.length; k++) {
+    const [x1, y1] = P[k - 1], [x2, y2] = P[k], L = Math.hypot(x2 - x1, y2 - y1);
+    if (s <= L) return [x1 + (x2 - x1) * s / L, y1 + (y2 - y1) * s / L];
+    s -= L;
+  }
+  return P[P.length - 1];
+}
+const plen = P => P.slice(1).reduce((a, p, k) => a + Math.hypot(p[0] - P[k][0], p[1] - P[k][1]), 0);
+SCN.battery = {
+  enter() { this.reset(); this.ph = 0; },
+  reset() {
+    this.left = []; for (let c = 0; c < 5; c++) for (let r = 0; r < 9; r++) this.left.push({ x: 86 + c * 30, y: 160 + r * 24, c, on: true });
+    this.right = []; this.order = [];
+    for (let c = 0; c < 5; c++) {
+      const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => Math.random() - 0.5);
+      for (const r of rows) { this.order.push(this.right.length); this.right.push({ x: 514 + c * 30, y: 160 + r * 24, full: false }); }
+    }
+    this.fly = []; this.clock = 0; this.ri = 0; this.wait = 0; this.lastSlot = null;
+  },
+  launch() {
+    const cand = this.left.filter(p => p.on); if (!cand.length || this.ri >= this.order.length) return;
+    const maxc = Math.max(...cand.map(p => p.c)), pool = cand.filter(p => p.c === maxc), p = pool[(Math.random() * pool.length) | 0];
+    p.on = false;
+    const t = this.right[this.order[this.ri++]];
+    const pts = [[p.x, p.y], [244, p.y], [476, t.y], [t.x, t.y]];
+    this.fly.push({ u: 0, pts, L: plen(pts), t });
+  },
+  frame(dt, T, b) {
+    ctx.save(); ctx.globalAlpha = 0.7; ctx.fillStyle = C["li-soft"]; ctx.fillRect(230, 136, 260, 240); ctx.restore();
+    rr(60, 136, 170, 240, 10); ctx.fillStyle = C["host-soft"]; ctx.fill(); ctx.strokeStyle = C.host; ctx.lineWidth = 1.5; ctx.stroke();
+    rr(490, 136, 170, 240, 10); ctx.fillStyle = C["host-soft"]; ctx.fill(); ctx.stroke();
+    for (let r = 0; r < 10; r++) line(498, 148 + r * 24, 652, 148 + r * 24, C.host, 3);
+    const P = [[145, 136], [145, 64], [575, 64], [575, 136]];
+    ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); P.slice(1).forEach(p => ctx.lineTo(p[0], p[1]));
+    ctx.strokeStyle = C.muted; ctx.lineWidth = 3; ctx.stroke();
+    if (b >= 2) {
+      this.ph += dt * 70; const L = plen(P);
+      for (let s = this.ph % 34; s < L; s += 34) { const p = along(P, s); dot(p[0], p[1], 4.5, C.e); }
+      txt("los electrones dan la vuelta por el cable", 360, 106, FB(13, 700), C.e, "center", "middle");
+    }
+    rr(296, 44, 128, 40, 8); ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.stroke();
+    txt("Cargador", 360, 65, FB(14, 700), C.ink, "center", "middle");
+    if (b >= 1) { this.clock += dt; if (this.clock > 0.42) { this.clock = 0; this.launch(); } }
+    for (const p of this.left) if (p.on) ion(p.x, p.y, 8);
+    for (const p of this.right) if (p.full) ion(p.x, p.y, 8);
+    for (let k = this.fly.length - 1; k >= 0; k--) {
+      const f = this.fly[k]; f.u += dt / 1.8;
+      if (f.u >= 1) { f.t.full = true; this.lastSlot = f.t; this.fly.splice(k, 1); continue; }
+      const p = along(f.pts, f.u * f.L), inside = p[0] > 246 && p[0] < 474;
+      ion(p[0], p[1] + (inside ? Math.sin(f.u * Math.PI * 7) * 7 : 0), 8);
+    }
+    if (b >= 1 && this.ri >= this.order.length && !this.fly.length) { this.wait += dt; if (this.wait > 1.6) this.reset(); }
+    txt("Electrodo positivo", 145, 400, FB(14, 700), C.ink, "center", "middle");
+    txt("de acá sale el litio", 145, 418, FB(12), C.muted, "center", "middle");
+    txt("Electrolito", 360, 400, FB(14, 700), C.ink, "center", "middle");
+    txt("un líquido", 360, 418, FB(12), C.muted, "center", "middle");
+    txt("Electrodo negativo", 575, 400, FB(14, 700), C.ink, "center", "middle");
+    txt("grafito: capas apiladas", 575, 418, FB(12), C.muted, "center", "middle");
+    if (b >= 1) { ion(40, 458, 8); txt("ion de litio", 54, 459, FB(13), C.ink, "left", "middle"); }
+    if (b >= 2) { dot(160, 458, 4.5, C.e); txt("electrón", 172, 459, FB(13), C.ink, "left", "middle"); }
+    if (b >= 3) {
+      if (this.lastSlot) ring(this.lastSlot.x, this.lastSlot.y, 12 + 3 * Math.sin(T * 5), C.e, 2.5);
+      txt("se guarda entre las capas: intercalación", 690, 459, FB(13, 700), C.li, "right", "middle");
+    }
+  }
+};
+
+// ---- 2. the lattice
+SCN.grid = {
+  enter() { this.mk(); },
+  mk() { this.sim = new Lattice({ nx: 9, ny: 13, nz: 1, logXi: 0.5, logEll: -0.5, seed: seed(), avgCut: true }); this.vis = new Float32Array(this.sim.N); this.trails = []; this.hold = 0; },
+  frame(dt, T, b) {
+    const s = this.sim, X0 = 250, Y0 = 96, cell = 30, Hh = 9 * cell;
+    if (b >= 1) {
+      if (!s.done) runBudget(s, dt / 18, 8, e => { if (b >= 2 && e.type === 2) { this.trails.push({ i: e.i, j: e.j, a: 0 }); if (this.trails.length > 10) this.trails.shift(); } });
+      else if ((this.hold += dt) > 2.8) this.mk();
+    }
+    easeVis(this.vis, s, dt);
+    drawSlice(s, X0, Y0, cell, { vis: this.vis, T, entrance: b >= 1 });
+    if (b >= 2) for (const t of this.trails) {
+      t.a += dt; const al = 1 - t.a / 0.8; if (al <= 0) continue;
+      const [x1, y1] = cen(s, X0, Y0, cell, t.i), [x2, y2] = cen(s, X0, Y0, cell, t.j);
+      if (Math.abs(x1 - x2) + Math.abs(y1 - y2) > cell * 1.5) continue;
+      ctx.save(); ctx.globalAlpha = al; arrow(x1, y1, x2, y2, C.e, 2.5, 7); ctx.restore();
+    }
+    txt("Electrolito", X0 - 21, Y0 - 16, FB(12, 700), C.muted, "center");
+    txt("Pared (colector)", X0 + 13 * cell + 6, Y0 - 16, FB(12, 700), C.muted, "center");
+    if (b === 0) {
+      const [x, y] = cen(s, X0, Y0, cell, 6 + 13 * 8);
+      ring(x, y, cell * 0.5, C.e, 2.5);
+      arrow(x - 60, Y0 + Hh + 42, x - 8, y + 16, C.e, 2, 8);
+      txt("cada círculo es un lugar donde cabe un ion", x - 64, Y0 + Hh + 50, FB(14, 700), C.ink, "right", "middle");
+    }
+    if (b >= 1) {
+      txt("entrada", X0 + cell / 2, Y0 + Hh + 18, FB(12, 700), C.e, "center", "middle");
+      txt("fondo", X0 + 12.5 * cell, Y0 + Hh + 18, FB(12, 700), C.muted, "center", "middle");
+    }
+    if (b >= 2) txt("las flechas son saltos al lugar vecino", X0 + 6.5 * cell, Y0 + Hh + 40, FB(13), C.e, "center", "middle");
+    if (b >= 3) {
+      const by = Y0 + Hh + 70;
+      txt("Estado de carga (SoC): " + pct(s.soc), X0, by - 6, FB(14, 700), C.ink, "left");
+      rr(X0, by + 2, 13 * cell, 14, 7); ctx.fillStyle = C["host-soft"]; ctx.fill();
+      if (s.soc > 0) { rr(X0, by + 2, Math.max(14, 13 * cell * s.soc), 14, 7); ctx.fillStyle = C.li; ctx.fill(); }
+    }
+  }
+};
+
+// ---- 3. two bottlenecks
+SCN.necks = {
+  enter() { this.L = this.mk(-1.3, -1.6); this.R = this.mk(1.6, 0.8); },
+  mk(lx, le) { const s = new Lattice({ nx: 10, ny: 12, nz: 1, logXi: lx, logEll: le, seed: seed(), avgCut: true }); return { s, vis: new Float32Array(s.N), hold: 0, lx, le }; },
+  side(o, X0, Y0, cell, dt, T, dim, title, sub, b) {
+    if (!o.s.done) runBudget(o.s, dt / 14, 6);
+    else if ((o.hold += dt) > 3) Object.assign(o, this.mk(o.lx, o.le));
+    const s = o.s; easeVis(o.vis, s, dt);
+    ctx.save(); ctx.globalAlpha = dim ? 0.28 : 1;
+    const mid = X0 + 6 * cell;
+    txt(title, mid, Y0 - 50, FD(21, 700), C.ink, "center");
+    txt(sub, mid, Y0 - 28, FB(13), C.muted, "center");
+    drawSlice(s, X0, Y0, cell, { vis: o.vis, T, entrance: true });
+    drawProfile(s, X0, Y0 + 10 * cell + 14, cell, 44);
+    txt("litio a cada profundidad", mid, Y0 + 10 * cell + 74, FB(11), C.muted, "center");
+    if (s.done) pill("corte: quedó " + pct(s.socFinal) + " lleno", mid, Y0 + 5 * cell, FB(13, 700), C.ink, C.panel);
+    else txt("SoC " + pct(s.soc), X0 + 12 * cell, Y0 - 8, FM(11), C.muted, "right");
+    if (b >= 3) {
+      const yy = Y0 + 10 * cell + 92;
+      arrow(mid, yy, X0 + 1, yy, C.ink, 1.5, 6); arrow(mid, yy, X0 + 12 * cell - 1, yy, C.ink, 1.5, 6);
+      pill("d = espesor", mid, yy, FB(12, 700), C.panel, C.ink);
+    }
+    ctx.restore();
+  },
+  frame(dt, T, b) {
+    this.side(this.L, 80, 140, 22, dt, T, b === 2, "Puerta lenta", "k⁰ chico, difusión rápida", b);
+    this.side(this.R, 430, 140, 22, dt, T, b === 1, "Pasillos lentos", "k⁰ grande, difusión lenta", b);
+  }
+};
+
+// ---- 4. the galvanostatic experiment
+SCN.galv = {
+  mode: 0,
+  P: [[-0.19, -1.147], [-0.69, -0.147]],
+  enter() { this.mk(); },
+  mk() {
+    const [lx, le] = this.P[this.mode];
+    this.s = new Lattice({ nx: 14, ny: 12, nz: 14, logXi: lx, logEll: le, seed: seed(), avgCut: true, bins: 160 });
+    this.vis = new Float32Array(168); this.hold = 0; this.ref = mapVal("0", lx, le);
+  },
+  ui(b) {
+    if (b < 4) return null;
+    return [
+      { label: "Carga lenta", pressed: this.mode === 0, on: () => { this.mode = 0; this.mk(); } },
+      { label: "10 veces más rápida", pressed: this.mode === 1, on: () => { this.mode = 1; this.mk(); } }
+    ];
+  },
+  frame(dt, T, b) {
+    const s = this.s;
+    if (!s.done) runBudget(s, dt / 14, 12); else if ((this.hold += dt) > 6) this.mk();
+    easeVis(this.vis, s, dt);
+    const X0 = 84, Y0 = 40, cell = 15;
+    drawSlice(s, X0, Y0, cell, { vis: this.vis, T, entrance: true });
+    txt("rebanada de la caja", X0 + 90, Y0 + 14 * cell + 14, FB(11), C.muted, "center", "middle");
+    drawProfile(s, X0, Y0 + 14 * cell + 26, cell, 36);
+    txt("litio por profundidad", X0 + 90, Y0 + 14 * cell + 76, FB(11), C.muted, "center", "middle");
+    const phi = s.phi;
+    const cols = [[40, "Corriente", "fija"], [150, "Voltaje", nf(phi, 3) + " V"], [270, "Lleno (SoC)", pct(s.soc)]];
+    for (const [x, a, v] of cols) { txt(a, x, 382, FB(12, 700), C.muted); txt(v, x, 408, FD(22, 700), a === "Voltaje" && phi < -0.12 ? C.e : C.ink); }
+    if (b >= 4) txt(this.mode === 0 ? "carga lenta" : "10 veces más rápida", 40, 440, FB(13, 700), C.li);
+    const r = { x: 400, y: 40, w: 290, h: 300 };
+    voltChart(r, { eq: b >= 1, traces: b >= 1 ? [{ pts: s.trace, color: C.li, lw: 2.5 }] : [] });
+    if (b === 0) txt("acá vamos a ver el voltaje", r.x + r.w / 2, r.y + 60, FB(13), C.muted, "center");
+    if (b >= 1 && s.trace.length) { const p = s.trace[s.trace.length - 1]; dot(PX(r, VX, p[0]), PY(r, VY, p[1]), 5, C.li); }
+    if (b === 2 && !s.done && s.soc > 0.45) txt("cada vez cuesta más empujar", PX(r, VX, 0.45), PY(r, VY, -0.165), FB(12, 700), C.li, "center");
+    if (s.done && b >= 3) {
+      const x = PX(r, VX, this.ref);
+      line(x, r.y, x, r.y + r.h, C.ink, 1.5, [2, 4]);
+      txt("modelo continuo: " + pct(this.ref), x - 6, r.y + 14, FB(11, 700), C.ink, "right");
+      pill("SoC final del kMC: " + pct(s.socFinal), r.x + r.w / 2, r.y + 120, FB(14, 700), C.li, "#fff");
+    }
+  }
+};
+
+// ---- 5. the continuum model
+class Fick {
+  constructor(ell) { this.ell = ell; this.M = 41; this.dx = 1 / (this.M - 1); this.x = new Float64Array(this.M); this.tmp = new Float64Array(this.M); this.t = 0; this.done = false; this.D = 1 / ell; this.dt = 0.4 * this.dx * this.dx / this.D; }
+  advance(tt) {
+    const tEnd = Math.min(1, this.t + tt); let n = 0;
+    while (!this.done && this.t < tEnd && n++ < 30000) {
+      const M = this.M, x = this.x, y = this.tmp, dx = this.dx, a = this.D * this.dt / (dx * dx);
+      for (let i = 0; i < M; i++) { const l = i === 0 ? x[1] + 2 * dx * this.ell : x[i - 1], r = i === M - 1 ? x[M - 2] : x[i + 1]; y[i] = x[i] + a * (l - 2 * x[i] + r); }
+      this.x = y; this.tmp = x; this.t += this.dt;
+      if (this.x[0] >= 1) { this.x[0] = 1; this.done = true; }
+    }
+    if (this.t >= 1) this.done = true;
+  }
+  get mean() { let s = 0; for (let i = 0; i < this.M; i++) s += this.x[i] * (i === 0 || i === this.M - 1 ? 0.5 : 1); return s * this.dx; }
+}
+SCN.cont = {
+  enter() { this.mk(); this.tb = 0; },
+  onBeat() { this.tb = 0; },
+  mk() { this.f = [new Fick(0.05), new Fick(3)]; this.hold = 0; },
+  frame(dt, T, b) { this.tb += dt; if (b <= 1) this.fick(dt, T, b); else if (b === 2) this.bv(dt, T); else this.lang(dt, T); },
+  fick(dt, T, b) {
+    const [A, B] = this.f; A.advance(dt / 10); B.advance(dt / 10);
+    if (A.done && B.done && (this.hold += dt) > 2.5) this.mk();
+    const r = { x: 110, y: 50, w: 520, h: 210 }, xr = [0, 1], yr = [0, 1];
+    for (const v of [0, 0.5, 1]) { const y = PY(r, yr, v); line(r.x, y, r.x + r.w, y, C.line, 1); txt(pct(v), r.x - 8, y, FM(10), C.muted, "right", "middle"); }
+    txt("entrada", r.x, r.y + r.h + 16, FB(12, 700), C.e, "left", "middle");
+    txt("fondo", r.x + r.w, r.y + r.h + 16, FB(12, 700), C.muted, "right", "middle");
+    txt("profundidad dentro de la partícula →", r.x + r.w / 2, r.y + r.h + 16, FB(12), C.muted, "center", "middle");
+    vtext("cuánto litio", r.x - 52, r.y + r.h / 2, FB(12, 700), C.muted);
+    const pts = f => Array.from(f.x, (v, i) => [i * f.dx, v]);
+    polyline(r, xr, yr, pts(A), C.ink, 2.5); polyline(r, xr, yr, pts(B), C.li, 2.5);
+    const strip = (f, y, label, color) => {
+      const w = r.w / f.M;
+      for (let i = 0; i < f.M; i++) { ctx.fillStyle = C["host-soft"]; ctx.fillRect(r.x + i * w, y, w + 0.5, 26); ctx.save(); ctx.globalAlpha = clamp(f.x[i], 0, 1); ctx.fillStyle = C.li; ctx.fillRect(r.x + i * w, y, w + 0.5, 26); ctx.restore(); }
+      txt(label, r.x, y - 8, FB(13, 700), color, "left");
+      txt(f.done && f.x[0] >= 1 && f.t < 0.99 ? "se tapó la entrada: corte en " + pct(f.mean) : "lleno: " + pct(f.mean), r.x + r.w, y - 8, FB(12), C.muted, "right");
+    };
+    strip(A, 322, "difusión rápida", C.ink); strip(B, 392, "difusión lenta", C.li);
+    txt("tiempo: " + pct(Math.min(1, A.t)) + " de la carga", r.x + r.w, r.y - 18, FM(11), C.muted, "right", "middle");
+    if (b >= 1) pill("Fick:  ∂c/∂t = D · ∂²c/∂y²", r.x + 150, r.y - 18, FM(13, 500), C.ink, C.panel);
+  },
+  bv(dt, T) {
+    const r = { x: 110, y: 60, w: 330, h: 300 }, xr = [0, 0.25], yr = [0, 1];
+    const cur = (eta, xs) => 2 * Math.sqrt(xs * (1 - xs)) * 0.22 * Math.sinh(eta / (2 * KT_V));
+    const etaFor = xs => 2 * KT_V * Math.asinh(0.5 / (2 * Math.sqrt(xs * (1 - xs)) * 0.22));
+    for (const v of [0, 0.05, 0.1, 0.15, 0.2, 0.25]) txt(nf(v, 2) + " V", PX(r, xr, v), r.y + r.h + 14, FM(10), C.muted, "center", "middle");
+    line(r.x, r.y + r.h, r.x + r.w, r.y + r.h, C.muted, 1); line(r.x, r.y, r.x, r.y + r.h, C.muted, 1);
+    txt("empuje (sobrepotencial)", r.x + r.w / 2, r.y + r.h + 34, FB(12, 700), C.muted, "center", "middle");
+    vtext("iones por segundo", r.x - 22, r.y + r.h / 2, FB(12, 700), C.muted);
+    const xs = 0.5 + 0.4995 * (0.5 - 0.5 * Math.cos(this.tb * 0.7));
+    for (const q of [0.5, 0.9, 0.99, 0.999]) {
+      const pts = []; for (let k = 0; k <= 100; k++) { const e = 0.25 * k / 100; pts.push([e, cur(e, q)]); }
+      polyline(r, xr, yr, pts, C.host, 1.5, [3, 3]);
+      const e = etaFor(q) + 0.02, lab = "entrada " + (q === 0.5 ? "50" : q === 0.9 ? "90" : q === 0.99 ? "99" : "99,9") + " % llena";
+      if (e < 0.24) txt(lab, PX(r, xr, e) + 4, PY(r, yr, Math.min(0.97, cur(e, q))) + 4, FB(10), C.muted, "left");
+    }
+    const pts = []; for (let k = 0; k <= 120; k++) { const e = 0.25 * k / 120; pts.push([e, cur(e, xs)]); }
+    polyline(r, xr, yr, pts, C.li, 3);
+    const yI = PY(r, yr, 0.5); line(r.x, yI, r.x + r.w, yI, C.e, 2, [6, 5]);
+    txt("corriente pedida", r.x + 6, yI - 8, FB(11, 700), C.e, "left");
+    const eN = etaFor(xs); if (eN < 0.25) { const x = PX(r, xr, eN); line(x, yI, x, r.y + r.h, C.li, 1.5, [2, 3]); dot(x, yI, 6, C.li); }
+    const bx = 480;
+    txt("Butler–Volmer", bx, 82, FD(20, 700), C.ink);
+    txt("i = i₀ · [ e^((1−α)fη) − e^(−αfη) ]", bx, 108, FM(12), C.ink);
+    txt("y la “puerta” i₀ se achica", bx, 150, FB(14, 700), C.ink);
+    txt("cuando la entrada se llena:", bx, 170, FB(14), C.ink);
+    txt("i₀ ∝ √( x · (1 − x) )", bx, 196, FM(13), C.ink);
+    txt("Entrada llena al " + (xs > 0.995 ? nf(xs * 100, 1) : Math.round(xs * 100)) + " %", bx, 250, FB(14, 700), C.li);
+    txt("empuje necesario: " + (eN < 0.25 ? nf(eN, 3) + " V" : "> 0,25 V"), bx, 274, FB(14), C.ink);
+    txt("Mismo caudal, puerta más chica:", bx, 320, FB(13), C.muted);
+    txt("hay que empujar más.", bx, 340, FB(13), C.muted);
+  },
+  lang(dt, T) {
+    const r = { x: 130, y: 60, w: 500, h: 300 };
+    voltChart(r, { traces: [{ pts: EQ, color: C.li, lw: 3 }] });
+    const x = 0.5 + 0.49 * Math.sin(this.tb * 0.6);
+    dot(PX(r, VX, x), PY(r, VY, phiEq(x)), 6, C.li);
+    txt(pct(x) + " lleno  →  " + nf(phiEq(x), 3) + " V", PX(r, VX, x) + 10, PY(r, VY, phiEq(x)) - 10, FM(11), C.ink, x > 0.7 ? "right" : "left");
+    const xc = PX(r, VX, 0.997), yc = PY(r, VY, -0.15);
+    line(xc, yc, xc, r.y + r.h, C.e, 1.5, [2, 3]); dot(xc, yc, 5, C.e);
+    pill("en el corte: 99,7 % lleno", xc - 6, yc + 30, FB(12, 700), C.e, C.panel, "right");
+    pill("Langmuir:  φ = (kT/e) · ln((1 − x)/x)", r.x + r.w / 2, r.y + 22, FM(13, 500), C.ink, C.panel);
+  }
+};
+
+// ---- 6. two numbers
+SCN.nums = {
+  enter() { this.tb = 0; },
+  onBeat() { this.tb = 0; },
+  frame(dt, T, b) {
+    this.tb += dt;
+    if (b === 3) return this.ruler(T);
+    const D = [{ x: 120, s: "k⁰", n: "la puerta" }, { x: 270, s: "D", n: "los pasillos" }, { x: 420, s: "d", n: "el tamaño" }, { x: 570, s: "C", n: "la velocidad de carga" }];
+    D.forEach((d, k) => {
+      const y = 100, R = 44;
+      dot(d.x, y, R, C["host-soft"]); ring(d.x, y, R, C.host, 2);
+      for (let q = 0; q < 12; q++) { const a = q / 12 * Math.PI * 2; line(d.x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6), d.x + Math.cos(a) * (R - 1), y + Math.sin(a) * (R - 1), C.host, 1.5); }
+      const a = -Math.PI / 2 + Math.sin(T * (0.6 + k * 0.23) + k) * 1.2;
+      line(d.x, y, d.x + Math.cos(a) * (R - 10), y + Math.sin(a) * (R - 10), C.li, 3); dot(d.x, y, 4, C.li);
+      txt(d.s, d.x, y + 22, FD(18, 700), C.ink, "center", "middle");
+      txt(d.n, d.x, y + R + 18, FB(13, 700), C.muted, "center", "middle");
+    });
+    const al = clamp(this.tb / 0.8, 0, 1);
+    const card = (x, sym, f, l1, l2, from, show) => {
+      if (!show) return;
+      ctx.save(); ctx.globalAlpha = show === 2 ? al : 1;
+      for (const fx of from) arrow(fx, 172, x + 115, 254, C.muted, 1.5, 7);
+      rr(x, 258, 230, 170, 14); ctx.fillStyle = C.paper; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.stroke();
+      txt(sym, x + 20, 306, FD(44, 800), C.li, "left", "middle");
+      txt(f, x + 70, 306, FM(14, 500), C.ink, "left", "middle");
+      txt(l1, x + 20, 356, FB(13), C.ink); txt(l2, x + 20, 380, FB(13), C.ink);
+      txt("t = tiempo que dura la carga", x + 20, 412, FB(11), C.muted);
+      ctx.restore();
+    };
+    card(100, "Ξ", "k⁰ · √( t / D )", "grande: la puerta sobra", "chico: la puerta no da abasto", [120, 270, 570], b >= 1 ? (b === 1 ? 2 : 1) : 0);
+    card(390, "ℓ", "d² / ( D · t )", "chico: llega al fondo de sobra", "grande: no llega al fondo", [420, 270, 570], b >= 2 ? (b === 2 ? 2 : 1) : 0);
+  },
+  ruler(T) {
+    const x0 = 80, x1 = 640, y = 250, X = v => x0 + (v + 4) / 6 * (x1 - x0);
+    line(x0, y, x1, y, C.ink, 2);
+    const vals = ["0,0001", "0,001", "0,01", "0,1", "1", "10", "100"];
+    for (let v = -4; v <= 2; v++) {
+      line(X(v), y - 8, X(v), y + 8, C.ink, 2);
+      txt("log = " + nf(v, 0), X(v), y + 28, FM(12), C.muted, "center", "middle");
+      txt(vals[v + 4], X(v), y + 56, FD(19, 700), C.ink, "center", "middle");
+      if (v < 2) {
+        ctx.beginPath(); ctx.arc((X(v) + X(v + 1)) / 2, y - 6, (X(v + 1) - X(v)) / 2 - 6, Math.PI * 1.1, Math.PI * 1.9); ctx.strokeStyle = C.host; ctx.lineWidth = 1.5; ctx.stroke();
+        txt("×10", (X(v) + X(v + 1)) / 2, y - 52, FM(12, 500), C.host, "center", "middle");
+      }
+    }
+    const p = -4 + ((this.tb * 0.7) % 6.6); const pv = Math.min(2, p);
+    dot(X(pv), y, 9, C.li);
+    txt("valor: " + (Math.pow(10, pv) < 1 ? nf(Math.pow(10, pv), Math.max(0, Math.ceil(-pv) + 1)) : nf(Math.pow(10, pv), pv < 1 ? 1 : 0)), X(pv), y - 92, FM(13, 500), C.li, "center", "middle");
+    txt("Cada paso hacia la derecha multiplica por 10.", 360, 380, FB(15, 700), C.ink, "center", "middle");
+    txt("Así entran en un mismo dibujo valores de 0,0001 a 100.", 360, 404, FB(14), C.muted, "center", "middle");
+  }
+};
+
+// ---- 7. the map
+SCN.map = {
+  r: { x: 112, y: 26, w: 384, h: 384 },
+  enter() { this.rev = 0; this.hover = null; this.tb = 0; },
+  onBeat() { this.tb = 0; },
+  pointer(x, y, kind) {
+    const r = this.r;
+    if (kind === "leave" || x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) { this.hover = null; return; }
+    this.hover = mInv(r, x, y);
+  },
+  frame(dt, T, b) {
+    const r = this.r; this.tb += dt; this.rev = Math.min(1, this.rev + dt / 1.6);
+    drawMap("0", r, { clipW: r.w * ease(this.rev) });
+    colorbar(530, r.y + 10, 200);
+    const dark = "rgba(10,14,20,.78)";
+    if (b >= 1) pill("Se llena casi todo", mX(r, -2.4), mY(r, 1.0), FB(13, 700), dark, "#fff");
+    if (b >= 2) {
+      line(mX(r, 0.3), mY(r, 2), mX(r, 0.3), mY(r, -1), "#fff", 2, [6, 5]);
+      pill("Manda la difusión", mX(r, 0.75), mY(r, 0.6), FB(13, 700), dark, "#fff");
+    }
+    if (b >= 3) {
+      line(mX(r, -4), mY(r, -3), mX(r, 0.3), mY(r, -0.85), "#fff", 2, [6, 5]);
+      pill("Manda la puerta", mX(r, -0.9), mY(r, -3.0), FB(13, 700), dark, "#fff");
+    }
+    if (b >= 4) {
+      const s = Math.min(1.6, (this.tb * 0.55) % 2.3), lx0 = -0.5, le0 = -1;
+      const x0 = mX(r, le0), y0 = mY(r, lx0), x1 = mX(r, le0 + s), y1 = mY(r, lx0 - s / 2);
+      if (s > 0.05) arrow(x0, y0, x1, y1, "#fff", 2.5, 9);
+      ring(x0, y0, 7, "#fff", 2.5);
+      dot(x1, y1, 7, C.li); ring(x1, y1, 7, "#fff", 2);
+      pill("material A", x0 - 12, y0 - 22, FB(12, 700), dark, "#fff", "right");
+      pill("×" + nf(Math.pow(10, s), s < 1 ? 1 : 0) + " más rápido: " + pct(mapVal("0", lx0 - s / 2, le0 + s)), x1 + 12, y1 + 24, FB(12, 700), dark, "#fff", "left");
+    }
+    mapTip(r, this.hover, "0");
+  }
+};
+
+// ---- 8. kinetic Monte Carlo, one event at a time
+class Small {
+  constructor() { this.nx = 6; this.ny = 10; this.N = 60; this.occ = new Uint8Array(60); this.k = 4; this.G = 1; this.I = 1.6; this.t = 0; this.n = 0; this.ev = 0; this.done = false; this.trace = []; this.state(); }
+  idx(x, y) { return y + this.ny * x; }
+  state() {
+    let A = 0, B = 0; for (let x = 0; x < this.nx; x++) this.occ[this.idx(x, 0)] ? B++ : A++;
+    this.A = A; this.B = B;
+    if (A === 0) { this.done = true; return; }
+    const k = this.k, I = this.I;
+    this.y = (I + Math.sqrt(I * I + 4 * k * k * A * B)) / (2 * k * A); this.mu = 2 * Math.log(this.y);
+    if (this.mu >= MU_CUT) this.done = true;
+    this.hops = [];
+    for (let x = 0; x < this.nx; x++) for (let y = 0; y < this.ny; y++) {
+      const i = this.idx(x, y); if (!this.occ[i]) continue;
+      for (const [a, c] of [[x, y + 1], [x, y - 1], [(x + 1) % this.nx, y], [(x + this.nx - 1) % this.nx, y]]) {
+        if (c < 0 || c >= this.ny) continue; const j = this.idx(a, c); if (!this.occ[j]) this.hops.push([i, j]);
+      }
+    }
+    this.R = [k * this.y * A, k * B / this.y, this.G * this.hops.length]; this.Rt = this.R[0] + this.R[1] + this.R[2];
+  }
+  choose() {
+    this.state(); if (this.done) return null;
+    const r = Math.random() * this.Rt, type = r < this.R[0] ? 0 : r < this.R[0] + this.R[1] ? 1 : 2;
+    const xi = 1 - Math.random(), dt = -Math.log(xi) / this.Rt; let i, j;
+    if (type === 2) [i, j] = this.hops[(Math.random() * this.hops.length) | 0];
+    else { const c = []; for (let x = 0; x < this.nx; x++) { const q = this.idx(x, 0); if (!!this.occ[q] === (type === 1)) c.push(q); } i = c[(Math.random() * c.length) | 0]; }
+    return { type, i, j, r, R: this.R.slice(), Rt: this.Rt, xi, dt, mu: this.mu, A: this.A, t0: this.t };
+  }
+  apply(e) {
+    if (e.type === 0) { this.occ[e.i] = 1; this.n++; } else if (e.type === 1) { this.occ[e.i] = 0; this.n--; } else { this.occ[e.i] = 0; this.occ[e.j] = 1; }
+    this.t += e.dt; this.ev++; this.trace.push([this.n / this.N, -e.mu * KT_V]);
+  }
+}
+const EVN = ["entra", "sale", "salta"];
+SCN.kmc = {
+  X0: 70, Y0: 112, cell: 34,
+  enter() { this.reset(); this.wA = 0; this.hills = [{ side: -1, j: -1, cool: 0 }, { side: -1, j: -1, cool: 0 }]; },
+  reset() { this.sm = new Small(); this.cur = null; this.applied = false; this.hold = 0; this.count = [0, 0, 0]; this.lastE = null; },
+  onBeat() { this.cur = null; this.applied = false; },
+  evColor(t) { return t === 0 ? C.li : t === 1 ? C.muted : C.e; },
+  pos(i) { const y = i % 10, x = (i / 10) | 0; return [this.X0 + (y + 0.5) * this.cell, this.Y0 + (x + 0.5) * this.cell]; },
+  frame(dt, T, b) {
+    const sm = this.sm, X0 = this.X0, Y0 = this.Y0, cell = this.cell;
+    const spin = b === 2 ? 1.2 : 0, mv = 0.45, pa = 0.35;
+    if (b === 5) {
+      this.cur = null;
+      for (let k = 0; k < 20 && !sm.done; k++) { const e = sm.choose(); if (!e) break; sm.apply(e); this.count[e.type]++; this.lastE = e; }
+      if (sm.done && (this.hold += dt) > 2.5) this.reset();
+    } else if (!this.cur) {
+      if (sm.done) { if ((this.hold += dt) > 2.5) this.reset(); }
+      else {
+        const e = sm.choose();
+        if (e) {
+          this.cur = e; this.tt = 0; this.applied = false; this.wFrom = this.wA;
+          const base = -Math.PI / 2 - e.r / e.Rt * Math.PI * 2, n = Math.ceil((base - this.wFrom + 4 * Math.PI) / (2 * Math.PI));
+          this.wTo = base - 2 * Math.PI * n; if (!spin) this.wA = this.wTo;
+        }
+      }
+    } else {
+      this.tt += dt;
+      if (this.tt < spin) this.wA = this.wFrom + (this.wTo - this.wFrom) * ease(this.tt / spin); else this.wA = this.wTo;
+      if (!this.applied && this.tt >= spin + mv) { sm.apply(this.cur); this.count[this.cur.type]++; this.applied = true; this.lastE = this.cur; }
+      if (this.tt >= spin + mv + pa) this.cur = null;
+    }
+    // lattice
+    ctx.save(); ctx.globalAlpha = 0.7; ctx.fillStyle = C["li-soft"]; ctx.fillRect(X0 - 40, Y0 - 4, 34, 6 * cell + 8); ctx.restore();
+    for (let k = 0; k < 3; k++) ion(X0 - 23 + Math.sin(T + k * 2) * 4, Y0 + (k + 0.5) / 3 * 6 * cell + Math.sin(T * 0.7 + k) * 10, 7);
+    ctx.fillStyle = C.host; ctx.fillRect(X0 + 10 * cell + 2, Y0 - 4, 8, 6 * cell + 8);
+    const cur = this.cur, moving = cur && !this.applied && this.tt >= spin;
+    for (let i = 0; i < 60; i++) {
+      const [x, y] = this.pos(i); ring(x, y, cell * 0.36, C.host, 1.2);
+      if (sm.occ[i] && !(moving && cur.type !== 0 && cur.i === i)) ion(x, y, cell * 0.33);
+    }
+    if (cur) {
+      const [xi, yi] = this.pos(cur.i), stripX = X0 - 23;
+      let a, z;
+      if (cur.type === 0) { a = [stripX, yi]; z = [xi, yi]; } else if (cur.type === 1) { a = [xi, yi]; z = [stripX, yi]; } else { a = [xi, yi]; z = this.pos(cur.j); }
+      const wrap = Math.abs(a[1] - z[1]) > cell * 1.5;
+      ctx.save(); ctx.globalAlpha = 0.9;
+      if (!wrap) arrow(a[0], a[1], z[0] + (z[0] - a[0]) * -0.25, z[1] + (z[1] - a[1]) * -0.25, this.evColor(cur.type), 3, 9);
+      ctx.restore();
+      if (moving) { const u = ease((this.tt - spin) / mv), p = wrap ? (u < 0.5 ? a : z) : [a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u]; ion(p[0], p[1], cell * 0.33); }
+      txt("Ahora: un ion " + EVN[cur.type], X0, Y0 - 22, FB(15, 700), this.evColor(cur.type), "left", "middle");
+    } else if (b === 5) txt("Modo rápido: muchos eventos por segundo", X0, Y0 - 22, FB(15, 700), C.ink, "left", "middle");
+    txt("entrada", X0 + cell / 2, Y0 + 6 * cell + 18, FB(12, 700), C.e, "center", "middle");
+    txt("SoC " + pct(sm.n / 60) + "   ·   voltaje " + nf(-sm.mu * KT_V, 3) + " V   ·   tiempo " + nf(sm.t, 2), X0, Y0 + 6 * cell + 50, FM(12), C.muted, "left", "middle");
+    for (let k = 0; k < 3; k++) {
+      const x = X0 + k * 120, y = Y0 + 6 * cell + 88;
+      dot(x + 6, y, 6, this.evColor(k)); txt(EVN[k] + ": " + this.count[k], x + 18, y, FB(13, 700), C.ink, "left", "middle");
+    }
+    // right panel
+    const RX = 450;
+    if (b === 0) this.panelEvents(RX);
+    else if (b === 1) this.panelHills(RX, dt, T);
+    else if (b === 2) this.panelWheel(RX);
+    else if (b === 3) this.panelClock(RX);
+    else if (b === 4) this.panelMu(RX);
+    else this.panelFast(RX);
+  },
+  panelEvents(RX) {
+    txt("¿Qué puede pasar ahora?", RX, 70, FD(19, 700), C.ink);
+    const rows = [["Entra", "un ion del líquido ocupa un lugar libre de la entrada"], ["Sale", "un ion de la entrada vuelve al líquido"], ["Salta", "un ion pasa a un lugar vecino vacío"]];
+    rows.forEach(([a, d], k) => {
+      const y = 120 + k * 92;
+      dot(RX + 10, y, 9, this.evColor(k));
+      txt(a, RX + 28, y + 1, FB(17, 700), C.ink, "left", "middle");
+      const words = d.split(" "); let l = "", yy = y + 26;
+      for (const w of words) { const t = l ? l + " " + w : w; ctx.font = FB(13); if (ctx.measureText(t).width > 220) { txt(l, RX + 28, yy, FB(13), C.muted); l = w; yy += 18; } else l = t; }
+      txt(l, RX + 28, yy, FB(13), C.muted);
+    });
+  },
+  panelHills(RX, dt, T) {
+    txt("Γ = ν₀ · e^(−barrera / kT)", RX, 74, FM(13, 500), C.ink);
+    const cfg = [{ yb: 210, h: 34, p: 0.45, l: "barrera baja: salta seguido" }, { yb: 380, h: 92, p: 0.05, l: "barrera alta: casi nunca" }];
+    cfg.forEach((c, k) => {
+      const st = this.hills[k], xc = RX + 125, land = x => c.yb - c.h * Math.exp(-Math.pow((x - xc) / 30, 2));
+      ctx.beginPath(); for (let x = RX + 10; x <= RX + 240; x += 3) { const y = land(x); x === RX + 10 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+      ctx.strokeStyle = C.host; ctx.lineWidth = 3; ctx.stroke();
+      let bx, by;
+      if (st.j >= 0) {
+        st.j += dt / 0.6; const u = Math.min(1, st.j);
+        bx = xc + st.side * 80 * (1 - 2 * u); by = land(bx) - 10 - Math.sin(u * Math.PI) * 12;
+        if (st.j >= 1) { st.side = -st.side; st.j = -1; }
+      } else {
+        bx = xc + st.side * 80 + Math.sin(T * 16 + k) * 6; by = land(bx) - 10;
+        st.cool += dt; if (st.cool > 0.3) { st.cool = 0; if (Math.random() < c.p) st.j = 0; }
+      }
+      ion(bx, by, 9);
+      txt(c.l, RX + 10, c.yb + 26, FB(13, 700), C.ink);
+    });
+  },
+  panelWheel(RX) {
+    const e = this.cur || this.lastE, cx = RX + 125, cy = 210, R = 96;
+    txt("La ruleta de los eventos", RX, 70, FD(19, 700), C.ink);
+    if (!e) return;
+    let a = this.wA;
+    for (let k = 0; k < 3; k++) {
+      const f = e.R[k] / e.Rt; if (f <= 0) continue;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a, a + f * Math.PI * 2); ctx.closePath();
+      ctx.fillStyle = this.evColor(k); ctx.fill(); ctx.strokeStyle = C.panel; ctx.lineWidth = 2; ctx.stroke();
+      a += f * Math.PI * 2;
+    }
+    dot(cx, cy, 20, C.panel);
+    ctx.beginPath(); ctx.moveTo(cx, cy - R + 14); ctx.lineTo(cx - 10, cy - R - 10); ctx.lineTo(cx + 10, cy - R - 10); ctx.closePath(); ctx.fillStyle = C.ink; ctx.fill();
+    for (let k = 0; k < 3; k++) {
+      const y = 340 + k * 24;
+      dot(RX + 8, y, 6, this.evColor(k));
+      txt(EVN[k] + ": " + nf(e.R[k] / e.Rt * 100, 1) + " % de la ruleta", RX + 22, y, FB(13), C.ink, "left", "middle");
+    }
+    txt("cada porción es proporcional a su velocidad", RX, 420, FB(12), C.muted);
+  },
+  panelClock(RX) {
+    const e = this.cur || this.lastE, cx = RX + 125, cy = 170, R = 74;
+    txt("El reloj salta al azar", RX, 70, FD(19, 700), C.ink);
+    dot(cx, cy, R, C.paper); ring(cx, cy, R, C.host, 2);
+    for (let q = 0; q < 12; q++) { const a = q / 12 * Math.PI * 2; line(cx + Math.cos(a) * (R - 8), cy + Math.sin(a) * (R - 8), cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2), C.host, 2); }
+    const ang = t => -Math.PI / 2 + t * Math.PI * 4;
+    if (e && this.cur && !this.applied) {
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R - 12, ang(e.t0), ang(e.t0 + e.dt)); ctx.closePath();
+      ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = C.e; ctx.fill(); ctx.restore();
+    }
+    const a = ang(this.sm.t); line(cx, cy, cx + Math.cos(a) * (R - 14), cy + Math.sin(a) * (R - 14), C.ink, 3); dot(cx, cy, 4, C.ink);
+    if (!e) return;
+    const rows = [["número al azar ξ", nf(e.xi, 3)], ["suma de velocidades ΣΓ", nf(e.Rt, 2)], ["Δt = −ln(ξ) / ΣΓ", nf(e.dt, 4)], ["reloj t", nf(this.sm.t, 3)]];
+    rows.forEach(([k, v], q) => { txt(k, RX, 284 + q * 28, FB(13), C.muted, "left", "middle"); txt(v, RX + 250, 284 + q * 28, FM(14, 500), C.ink, "right", "middle"); });
+  },
+  panelMu(RX) {
+    const sm = this.sm, phi = -sm.mu * KT_V;
+    txt("La perilla μ", RX, 70, FD(19, 700), C.ink);
+    const gx = RX + 6, gy = 96, gh = 300, Y = v => gy + (0.15 - v) / 0.35 * gh;
+    rr(gx, gy, 18, gh, 9); ctx.fillStyle = C["host-soft"]; ctx.fill();
+    const yv = clamp(Y(phi), gy, gy + gh); rr(gx, gy, 18, Math.max(18, yv - gy), 9); ctx.fillStyle = C.li; ctx.fill();
+    line(gx - 6, Y(-0.15), gx + 26, Y(-0.15), C.e, 2.5); txt("corte", gx + 30, Y(-0.15), FB(11, 700), C.e, "left", "middle");
+    txt("0 V", gx + 30, Y(0), FM(10), C.muted, "left", "middle");
+    const tx = RX + 70;
+    txt("libres en la entrada", tx, 120, FB(13), C.muted); txt(sm.A + " de 6", tx, 146, FD(22, 700), C.ink);
+    txt("presión de entrada μ", tx, 186, FB(13), C.muted); txt(nf(sm.mu, 2) + " kT", tx, 212, FD(22, 700), C.ink);
+    txt("voltaje φ = −μ/e", tx, 252, FB(13), C.muted); txt(nf(phi, 3) + " V", tx, 278, FD(22, 700), C.li);
+    txt("se elige μ para que", tx, 330, FB(13), C.muted);
+    txt("entran − salen = pedido", tx, 352, FB(14, 700), C.ink);
+  },
+  panelFast(RX) {
+    const sm = this.sm;
+    txt("Y se repite…", RX, 70, FD(19, 700), C.ink);
+    txt("eventos", RX, 104, FB(13), C.muted); txt(thous(sm.ev), RX, 132, FD(26, 700), C.ink);
+    txt("lleno", RX + 140, 104, FB(13), C.muted); txt(pct(sm.n / 60), RX + 140, 132, FD(26, 700), C.ink);
+    const r = { x: RX + 46, y: 196, w: 200, h: 170 };
+    voltChart(r, { traces: [{ pts: sm.trace, color: C.li, lw: 1.5 }] });
+    if (sm.done) pill("¡llegó al corte!", r.x + r.w / 2, r.y + 30, FB(13, 700), C.e, C.panel);
+  }
+};
+
+// ---- 9. playground
+SCN.play = {
+  g: "0", mr: { x: 58, y: 24, w: 250, h: 250 },
+  enter() { if (!this.s) this.start(-0.19, -1.147); },
+  start(lx, le) {
+    this.pt = { lx, le }; this.msg = null;
+    this.s = new Lattice({ nx: 14, ny: 12, nz: 14, logXi: lx, logEll: le, g: +this.g, seed: seed(), avgCut: true, bins: 150 });
+    this.vis = new Float32Array(168); this.ref = mapVal(this.g, lx, le); this.wall = 0;
+  },
+  ui() {
+    const mk = (g, l) => ({ label: l, pressed: this.g === g, on: () => { this.g = g; this.start(this.pt.lx, this.pt.le); } });
+    return [mk("0", "g = 0 · se ignoran"), mk("-4", "g = −4 · se atraen"), mk("3", "g = +3 · se repelen"), { label: "Repetir", on: () => this.start(this.pt.lx, this.pt.le) }];
+  },
+  pointer(x, y, kind) {
+    const r = this.mr;
+    if (kind === "leave" || x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) { this.hover = null; return; }
+    const p = mInv(r, x, y); this.hover = p;
+    if (kind === "down") { if (p.le < -2) this.msg = p; else this.start(p.lx, p.le); }
+  },
+  frame(dt, T, b) {
+    const s = this.s, r = this.mr;
+    if (!s.done) { runBudget(s, dt / 10, 14); this.wall += dt; }
+    easeVis(this.vis, s, dt);
+    drawMap(this.g, r, {});
+    ctx.save(); ctx.fillStyle = "rgba(10,14,20,.55)"; ctx.fillRect(r.x, r.y, mX(r, -2) - r.x, r.h); ctx.restore();
+    vtext("muy lento para el navegador", (r.x + mX(r, -2)) / 2, r.y + r.h / 2, FB(11, 700), "#fff");
+    const px = mX(r, this.pt.le), py = mY(r, this.pt.lx);
+    line(px, r.y, px, r.y + r.h, "rgba(255,255,255,.5)", 1); line(r.x, py, r.x + r.w, py, "rgba(255,255,255,.5)", 1);
+    ring(px, py, 8, "#fff", 3); dot(px, py, 4, C.li);
+    mapTip(r, this.hover, this.g);
+    // readouts
+    const y0 = 330;
+    txt("Punto: log Ξ = " + nf(this.pt.lx, 2) + " · log ℓ = " + nf(this.pt.le, 2), 20, y0, FM(11), C.muted);
+    txt("Modelo continuo", 20, y0 + 30, FB(13, 700), C.muted); txt(pct(this.ref), 20, y0 + 64, FD(32, 800), C.ink);
+    txt("kMC en tu navegador", 170, y0 + 30, FB(13, 700), C.muted); txt(pct(s.done ? s.socFinal : s.soc), 170, y0 + 64, FD(32, 800), C.li);
+    const st = s.done ? (s.done === "lleno" ? "terminó: se llenó la entrada" : "terminó: llegó al voltaje de corte") : "simulando… " + thous(s.events) + " eventos";
+    txt(st, 20, y0 + 96, FB(13, 700), s.done ? C.go : C.ink);
+    if (this.msg) {
+      txt("Ahí cada ion salta millones de veces antes de que entre", 20, y0 + 122, FB(12), C.e);
+      txt("otro: hace falta un cluster, no un navegador.", 20, y0 + 138, FB(12), C.e);
+    }
+    // slice + profile + voltage
+    const X0 = 382, Y0 = 26, cell = 14;
+    drawSlice(s, X0, Y0, cell, { vis: this.vis, T, entrance: true });
+    drawProfile(s, X0, Y0 + 14 * cell + 10, cell, 30);
+    txt("rebanada (14 × 12 de una caja 14 × 12 × 14)", X0 + 84, Y0 + 14 * cell + 54, FB(10), C.muted, "center", "middle");
+    const vr = { x: 420, y: 316, w: 280, h: 130 };
+    voltChart(vr, { eq: true, traces: [{ pts: s.trace, color: C.li, lw: 2 }] });
+  }
+};
+
+// ---- 10. the paper's results
+SCN.results = {
+  enter() { this.tb = 0; this.runs = null; },
+  onBeat(b) { this.tb = 0; if (b === 2 && (!this.runs || this.runs.every(q => q.s.done) && this.seen2)) this.startRuns(); if (b === 2) this.seen2 = true; },
+  startRuns() {
+    this.runs = [[5, C.host], [10, C.e], [20, C.li]].map(([n, c]) => ({ n, c, s: new Lattice({ nx: n, ny: 12, nz: n, logXi: -0.19, logEll: -1.147, seed: seed(), avgCut: false, bins: 100 }) }));
+  },
+  frame(dt, T, b) {
+    this.tb += dt;
+    [this.fig5, this.table2, this.fig9, this.depth, this.fig11][b].call(this, dt, T);
+  },
+  fig5() {
+    const r = { x: 100, y: 50, w: 520, h: 320 }, xr = [0, 1], yr = [0, 1];
+    for (const v of [0, 0.5, 1]) { const y = PY(r, yr, v); line(r.x, y, r.x + r.w, y, C.line, 1); txt(pct(v), r.x - 8, y, FM(10), C.muted, "right", "middle"); }
+    txt("tiempo →", r.x + r.w / 2, r.y + r.h + 20, FB(12, 700), C.muted, "center", "middle");
+    vtext("estado de carga", r.x - 50, r.y + r.h / 2, FB(12, 700), C.muted);
+    const u = Math.min(1, this.tb / 3);
+    [[0.1, "−100 mA/cm²", C.host], [0.5, "−500 mA/cm²", C.e], [1, "−1000 mA/cm²", C.li]].forEach(([m, l, c], k) => {
+      const tEnd = Math.min(1, 1 / m) * u; polyline(r, xr, yr, [[0, 0], [tEnd, tEnd * m]], c, 2);
+      for (let q = 1; q * 0.05 <= tEnd + 1e-9; q++) { const t = q * 0.05, j = 0.012 * Math.sin(q * 7.3 + k * 3); dot(PX(r, xr, t), PY(r, yr, clamp(t * m + j, 0, 1)), 4, c); }
+      const ex = Math.min(1, 1 / m); txt(l, PX(r, xr, ex * u) + 8, PY(r, yr, ex * u * m) + (k === 2 ? 14 : 0), FB(12, 700), c, k === 2 ? "left" : "left", "middle");
+    });
+    txt("líneas: teoría · puntos: kMC (esquema de la Fig. 5)", r.x, r.y - 20, FB(12), C.muted, "left", "middle");
+  },
+  table2() {
+    const r = { x: 90, y: 60, w: 560, h: 300 }, yr = [0, 4.5];
+    const data = { 1: [4.11, 2.22, 1.45], 16: [1.35, 0.68, 0.51], 32: [1.05, 0.52, 0.41], 64: [0.96, 0.42, 0.37] };
+    const cols = [C.host, C.e, C.li], labs = ["caja 20³", "caja 30³", "caja 40³"];
+    for (const v of [0, 1, 2, 3, 4]) { const y = PY(r, yr, v); line(r.x, y, r.x + r.w, y, C.line, 1); txt(v + " %", r.x - 8, y, FM(10), C.muted, "right", "middle"); }
+    vtext("error contra el modelo continuo", r.x - 46, r.y + r.h / 2, FB(12, 700), C.muted);
+    const gw = r.w / 4, u = ease(this.tb / 1.2);
+    Object.entries(data).forEach(([n, vals], g) => {
+      vals.forEach((v, k) => {
+        const x = r.x + g * gw + 26 + k * 38, y = PY(r, yr, v * u);
+        rr(x, y, 32, r.y + r.h - y, 4); ctx.fillStyle = cols[k]; ctx.fill();
+        if (u > 0.95) txt(nf(v, 2), x + 16, y - 9, FM(10, 500), C.ink, "center", "middle");
+      });
+      txt(n === "1" ? "1 corrida" : n + " corridas", r.x + g * gw + 26 + 54, r.y + r.h + 18, FB(13, 700), C.ink, "center", "middle");
+    });
+    labs.forEach((l, k) => { dot(r.x + r.w - 250 + k * 86, r.y - 22, 6, cols[k]); txt(l, r.x + r.w - 240 + k * 86, r.y - 22, FB(12), C.ink, "left", "middle"); });
+    txt("Tabla 2 del paper", r.x, r.y - 22, FB(12, 700), C.muted, "left", "middle");
+  },
+  fig9() {
+    if (!this.runs) this.startRuns();
+    const r = { x: 90, y: 46, w: 540, h: 300 };
+    for (const q of this.runs) if (!q.s.done) runBudget(q.s, Infinity, 4);
+    voltChart(r, { eq: true, traces: this.runs.map(q => ({ pts: q.s.trace, color: q.c, lw: 2.5 })) });
+    const ref = mapVal("0", -0.19, -1.147), x = PX(r, VX, ref);
+    line(x, r.y, x, r.y + r.h, C.ink, 1.5, [2, 4]); txt("modelo continuo", x - 6, r.y + 12, FB(11, 700), C.ink, "right");
+    this.runs.forEach((q, k) => {
+      const y = 418 + Math.floor(k / 3) * 22, xx = 40 + k * 230;
+      dot(xx, y, 6, q.c);
+      txt(q.n + " × " + q.n + " = " + q.n * q.n + " en la entrada: " + (q.s.done ? "corta en " + pct(q.s.socFinal) : "simulando " + pct(q.s.soc)), xx + 12, y, FB(13, 700), C.ink, "left", "middle");
+    });
+  },
+  depth() {
+    const r = { x: 150, y: 70, w: 420, h: 280 }, yr = [0, 7], u = ease(this.tb / 1.2);
+    for (const v of [0, 2, 4, 6]) { const y = PY(r, yr, v); line(r.x, y, r.x + r.w, y, C.line, 1); txt(v + " %", r.x - 8, y, FM(10), C.muted, "right", "middle"); }
+    [[6.35, "20 lugares de profundidad", C.host], [1.71, "60 lugares de profundidad", C.li]].forEach(([v, l, c], k) => {
+      const x = r.x + 60 + k * 190, y = PY(r, yr, v * u);
+      rr(x, y, 110, r.y + r.h - y, 6); ctx.fillStyle = c; ctx.fill();
+      txt(nf(v, 2) + " %", x + 55, y - 12, FD(18, 700), C.ink, "center", "middle");
+      txt(l, x + 55, r.y + r.h + 20, FB(13, 700), C.ink, "center", "middle");
+    });
+    txt("Error en la zona donde manda la difusión (Fig. 10, entrada de 60 × 60)", r.x + r.w / 2, r.y - 30, FB(13, 700), C.muted, "center", "middle");
+  },
+  fig11() {
+    const v = [-1.5, 0.5, -2, 0], r = { x: 96, y: 30, w: 380, h: 380 };
+    drawMap("0", r, { view: v, step: 0.5 });
+    const P = [["a", -0.19, -1.147], ["b", -0.19, -0.2], ["c", -0.19, 0.2], ["d", -1, -1.147], ["e", -1.5, -1.147]];
+    P.forEach(([n, lx, le], k) => {
+      const al = clamp(this.tb * 1.5 - k * 0.5, 0, 1); if (!al) return;
+      const x = mX(r, le, v), y = mY(r, lx, v);
+      ctx.save(); ctx.globalAlpha = al; dot(x, y, 7, C.li); ring(x, y, 7, "#fff", 2.5);
+      pill(n, x, y - 22, FB(13, 700), "rgba(10,14,20,.8)", "#fff"); ctx.restore();
+    });
+    const lx = 520;
+    const rows = [["a", "sin limitación: casi lleno"], ["b, c", "manda la difusión"], ["d, e", "manda la puerta"]];
+    rows.forEach(([n, d], k) => { txt(n, lx, 90 + k * 34, FD(17, 700), C.li); txt(d, lx + 46, 90 + k * 34, FB(13), C.ink); });
+    if (this.tb > 3) {
+      txt("En los cinco puntos", lx, 230, FB(15, 700), C.ink);
+      txt("la curva del kMC cae", lx, 252, FB(15, 700), C.ink);
+      txt("sobre la del continuo.", lx, 274, FB(15, 700), C.ink);
+      txt("✓ el kMC reproduce el mapa", lx, 310, FB(14, 700), C.go);
+    }
+  }
+};
+
+// ---- 11. our part
+SCN.ours = {
+  enter() { this.tb = 0; this.mkSims(); this.pickPoints(); },
+  onBeat(b) { this.tb = 0; if (b === 0) this.mkSims(); },
+  mkSims() {
+    const mk = g => { const s = new Lattice({ nx: 10, ny: 12, nz: 1, g, logXi: 1, logEll: -0.5, seed: seed(), avgCut: true }); return { s, vis: new Float32Array(s.N), hold: 0, g }; };
+    this.A = mk(-9); this.Rp = mk(6);
+  },
+  pickPoints() {
+    const a = mapArr("-4"), rnd = rng(11); this.rand = [];
+    for (let k = 0; k < 420; k++) this.rand.push([(rnd() * 64) | 0, (rnd() * 64) | 0]);
+    const grid = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) grid.push([Math.round(5 + i * 13.25), Math.round(5 + j * 10.6)]);
+    const cand = [];
+    for (let r = 1; r < 63; r++) for (let c = 1; c < 63; c++) cand.push([Math.abs(a[r * 64 + c + 1] - a[r * 64 + c - 1]) + Math.abs(a[(r + 1) * 64 + c] - a[(r - 1) * 64 + c]), r, c]);
+    cand.sort((p, q) => q[0] - p[0]);
+    const edge = [];
+    for (const [, r, c] of cand) { if (edge.length >= 34) break; if ([...grid, ...edge].every(([r2, c2]) => Math.hypot(r - r2, c - c2) >= 4.5)) edge.push([r, c]); }
+    this.grid = grid; this.edge = edge;
+  },
+  cellXY(r, row, col) { return [r.x + (col + 0.5) / 64 * r.w, r.y + (63 - row + 0.5) / 64 * r.h]; },
+  frame(dt, T, b) {
+    this.tb += dt;
+    if (b === 0) return this.sims(dt, T);
+    if (b === 1) {
+      [["3", "g = +3", "se repelen"], ["0", "g = 0", "se ignoran (paper)"], ["-4", "g = −4", "se atraen"], ["-8", "g = −8", "se atraen mucho"]].forEach(([g, l, d], k) => {
+        const r = { x: 28 + k * 172, y: 130, w: 150, h: 150 };
+        const al = clamp(this.tb * 1.6 - k * 0.4, 0, 1);
+        ctx.save(); ctx.globalAlpha = al; drawMap(g, r, { axes: false }); ctx.restore();
+        txt(l, r.x + r.w / 2, r.y - 30, FD(18, 700), C.ink, "center", "middle");
+        txt(d, r.x + r.w / 2, r.y - 10, FB(12), C.muted, "center", "middle");
+      });
+      txt("log ℓ →", 28, 300, FB(11, 700), C.muted, "left", "middle");
+      txt("Con atracción aparece un acantilado: de lleno a casi vacío de golpe.", 360, 360, FB(15, 700), C.ink, "center", "middle");
+      txt("Mismos ejes que el mapa de antes, cada uno con su g.", 360, 386, FB(13), C.muted, "center", "middle");
+      return;
+    }
+    if (b === 2) {
+      const r = { x: 120, y: 30, w: 380, h: 380 };
+      drawMap("-4", r, { alpha: 0.16 });
+      const n = Math.min(this.rand.length, Math.floor(this.tb * 22)), a = mapArr("-4");
+      for (let k = 0; k < n; k++) { const [row, col] = this.rand[k], [x, y] = this.cellXY(r, row, col); dot(x, y, 4, rgb(cmap(a[row * 64 + col]))); ring(x, y, 4, C.ink, 0.8); }
+      const lx = 530;
+      txt("simulados", lx, 90, FB(13), C.muted); txt(thous(n), lx, 124, FD(34, 800), C.ink);
+      txt("de 16.384", lx, 150, FB(14, 700), C.muted);
+      txt("Cada punto: de minutos", lx, 210, FB(13), C.ink);
+      txt("a más de un día de", lx, 230, FB(13), C.ink);
+      txt("cómputo en un cluster.", lx, 250, FB(13), C.ink);
+      return;
+    }
+    if (b === 3) {
+      const ps = [{ x: 30, t: "64 puntos simulados" }, { x: 260, t: "rellenado simple" }, { x: 490, t: "mapa real" }];
+      const a = mapArr("-4"), S = 200, y = 120;
+      ps.forEach(p => txt(p.t, p.x + S / 2, y - 18, FB(14, 700), C.ink, "center", "middle"));
+      rr(30, y, S, S, 6); ctx.fillStyle = "#17202E"; ctx.fill();
+      const r0 = { x: 30, y, w: S, h: S }, nd = Math.min(64, Math.floor(this.tb * 50));
+      if (!this.small) { const c = document.createElement("canvas"); c.width = c.height = 8; const x = c.getContext("2d"), im = x.createImageData(8, 8); for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const v = a[(4 + 8 * i) * 64 + 4 + 8 * j], [R, G, B] = cmap(v), o = ((7 - i) * 8 + j) * 4; im.data[o] = R; im.data[o + 1] = G; im.data[o + 2] = B; im.data[o + 3] = 255; } x.putImageData(im, 0, 0); this.small = c; }
+      for (let k = 0; k < nd; k++) { const i = (k / 8) | 0, j = k % 8, [x, yy] = this.cellXY(r0, 4 + 8 * i, 4 + 8 * j); dot(x, yy, 5, rgb(cmap(a[(4 + 8 * i) * 64 + 4 + 8 * j]))); }
+      ctx.save(); ctx.globalAlpha = clamp((this.tb - 1.6) / 1.2, 0, 1); ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.small, 0.5, 0.5, 7, 7, 260, y, S, S); ctx.restore();
+      ctx.save(); ctx.globalAlpha = clamp((this.tb - 2.6) / 1, 0, 1); drawMap("-4", { x: 490, y, w: S, h: S }, { axes: false }); ctx.restore();
+      if (this.tb > 3.4) {
+        txt("Con puntos en una grilla pareja, el acantilado sale borroso.", 360, 372, FB(15, 700), C.ink, "center", "middle");
+        txt("Por eso elegimos dónde medir y usamos métodos más finos.", 360, 398, FB(14), C.muted, "center", "middle");
+      }
+      return;
+    }
+    const r = { x: 120, y: 30, w: 380, h: 380 };
+    drawMap("-4", r, { axes: false });
+    const ng = Math.min(this.grid.length, Math.floor(this.tb * 30)), ne = Math.min(this.edge.length, Math.floor(Math.max(0, this.tb - 1) * 30));
+    for (let k = 0; k < ng; k++) { const [x, y] = this.cellXY(r, ...this.grid[k]); dot(x, y, 5, "#fff"); ring(x, y, 5, "#17202E", 1.5); }
+    for (let k = 0; k < ne; k++) { const [x, y] = this.cellXY(r, ...this.edge[k]); dot(x, y, 5, "#F2B230"); ring(x, y, 5, "#17202E", 1.5); }
+    const lx = 528;
+    dot(lx + 6, 96, 6, "#fff"); ring(lx + 6, 96, 6, C.ink, 1.5); txt("grilla pareja", lx + 20, 96, FB(13, 700), C.ink, "left", "middle");
+    dot(lx + 6, 124, 6, "#F2B230"); ring(lx + 6, 124, 6, C.ink, 1.5); txt("cerca del borde", lx + 20, 124, FB(13, 700), C.ink, "left", "middle");
+    txt("64 puntos en total", lx, 170, FB(13), C.muted);
+    txt("(0,4 % del mapa)", lx, 190, FB(13), C.muted);
+    txt("Después se rellena el", lx, 250, FB(13), C.ink);
+    txt("resto: interpolación y", lx, 270, FB(13), C.ink);
+    txt("una red neuronal (DIP)", lx, 290, FB(13), C.ink);
+    txt("que completa la imagen.", lx, 310, FB(13), C.ink);
+  },
+  sims(dt, T) {
+    for (const [o, X0, title, sub] of [[this.A, 80, "Se atraen", "avanzan en bloque, con un frente marcado"], [this.Rp, 430, "Se repelen", "se reparten salteados"]]) {
+      if (!o.s.done) runBudget(o.s, dt / 14, 6); else if ((o.hold += dt) > 3) { const g = o.g; Object.assign(o, (() => { const s = new Lattice({ nx: 10, ny: 12, nz: 1, g, logXi: 1, logEll: -0.5, seed: seed(), avgCut: true }); return { s, vis: new Float32Array(s.N), hold: 0, g }; })()); }
+      easeVis(o.vis, o.s, dt);
+      const mid = X0 + 132;
+      txt(title, mid, 90, FD(21, 700), C.ink, "center"); txt(sub, mid, 112, FB(13), C.muted, "center");
+      drawSlice(o.s, X0, 140, 22, { vis: o.vis, T, entrance: true });
+      drawProfile(o.s, X0, 374, 22, 44);
+      txt("litio a cada profundidad", mid, 434, FB(11), C.muted, "center");
+    }
+  }
+};
+
+// ============================================================ chapters
+const CH = [
+  { scene: "battery", title: "La batería por dentro", cap: "Esquema de una batería de litio mientras se carga.", beats: [
+    "Una batería tiene dos lados, los <strong>electrodos</strong>, separados por un líquido, el <strong>electrolito</strong>. Todo lo que pasa adentro es un ir y venir de partículas entre esos dos lados.",
+    "Cuando cargás el celular, unos átomos de litio con carga positiva, los <strong>iones de litio</strong> (los puntos rojos), cruzan el líquido de un electrodo al otro.",
+    "Los <strong>electrones</strong> (los puntos amarillos) no pueden atravesar el líquido: dan la vuelta por el cable. Ese movimiento es la corriente que entrega el cargador.",
+    "Del otro lado, cada ion se junta con un electrón y se mete <strong>entre las capas</strong> del material, como un libro que se guarda en un estante. Eso se llama <strong>intercalación</strong>, y es lo que estudia el paper."
+  ] },
+  { scene: "grid", title: "Un edificio de lugares", cap: "Corte de un pedazo de electrodo. Es una simulación de verdad corriendo en tu navegador.", beats: [
+    "Si hacemos zoom en el electrodo, vemos un cristal: lugares ordenados como los departamentos de un edificio. En cada lugar cabe <strong>un solo ion</strong>.",
+    "Los iones entran por <strong>una sola cara</strong>, la que toca el líquido (izquierda). Al fondo hay una pared, el colector de corriente: por ahí no se sale.",
+    "Adentro, cada ion salta al azar a un lugar vecino si está vacío. Ese ir y venir se llama <strong>difusión</strong>, y es lo que reparte el litio hacia el fondo.",
+    "¿Qué tan lleno está? Eso es el <strong>estado de carga</strong> (SoC, por su sigla en inglés): 0 % es vacío y 100 % es lleno. Es el número que más nos importa."
+  ] },
+  { scene: "necks", title: "Dos cuellos de botella", cap: "Dos materiales simulados con la misma corriente. Las barras muestran cuánto litio hay a cada profundidad.", beats: [
+    "Llenar el material es como llenar un estadio. Hay dos cosas que pueden ir lentas: los <strong>molinetes</strong> de la entrada y los <strong>pasillos</strong> de adentro.",
+    "Izquierda, <strong>puerta lenta</strong>: los iones entran de a poco, pero adentro se reparten enseguida. Manda la velocidad de la puerta, que se llama <strong>constante de transferencia de carga, k⁰</strong>.",
+    "Derecha, <strong>pasillos lentos</strong>: entran rápido, pero se amontonan en la entrada y no llegan al fondo. Manda el <strong>coeficiente de difusión, D</strong>.",
+    "El tamaño también importa: cuanto más gruesa es la partícula (<strong>d</strong>), más camino hay que recorrer. Por eso las baterías usan partículas muy chiquitas."
+  ] },
+  { scene: "galv", title: "El experimento: cargar a ritmo fijo", cap: "Izquierda: una rebanada de la caja simulada (14 × 12 × 14 lugares). Derecha: el voltaje mientras se carga.", beats: [
+    "En el laboratorio se carga con <strong>corriente constante</strong>: el aparato hace entrar siempre la misma cantidad de iones por segundo. A eso se lo llama experimento <strong>galvanostático</strong>.",
+    "Mientras tanto se mide el <strong>voltaje</strong>, que dice cuánto hay que “empujar” para que los iones entren a ese ritmo. Al principio alcanza con poco.",
+    "A medida que se llena, quedan menos lugares libres en la entrada y hay que empujar cada vez más. El voltaje baja, y al final se desploma.",
+    "Cuando el voltaje llega al <strong>voltaje de corte</strong> (−0,15 V en el paper), la carga se termina. Lo lleno que quedó en ese momento es el resultado: el <strong>SoC final</strong>.",
+    "¿Y si cargás más rápido? La velocidad se mide en <strong>C</strong>: 1C llena la batería en una hora y 10C en seis minutos. Más rápido llega antes al corte y queda menos lleno. Probá los dos botones."
+  ] },
+  { scene: "cont", title: "La versión con ecuaciones", cap: "El modelo continuo: en vez de seguir iones, sigue cuánto litio hay en cada punto.", beats: [
+    "La forma clásica de calcular esto no sigue a cada ion: mira <strong>cuánto litio hay a cada profundidad</strong>, como quien mira la marea y no cada gota. Es el <strong>modelo continuo</strong>.",
+    "<strong>Ley de Fick</strong>: el litio va de donde hay más a donde hay menos, como una gota de tinta en agua. Si la difusión es lenta, la entrada se llena antes que el fondo y se tapa.",
+    "<strong>Butler–Volmer</strong>: cuánto empuje (voltaje) hace falta para que pase cierto caudal por la puerta. La clave es que la puerta se achica cuando la entrada se llena, así que con el mismo caudal hay que empujar cada vez más.",
+    "<strong>Isoterma de Langmuir</strong>: si esperás sin apurar nada, cada voltaje corresponde a un nivel de llenado. A −0,15 V el equilibrio es 99,7 % lleno: más que eso no se puede."
+  ] },
+  { scene: "nums", title: "Dos números que lo resumen todo", cap: "Las perillas del problema y las dos combinaciones que importan.", beats: [
+    "Hay muchas perillas: la puerta (k⁰), los pasillos (D), el tamaño (d) y la velocidad de carga (C). Pero el resultado depende solo de <strong>dos combinaciones</strong>. Dos materiales distintos con esos dos números iguales se cargan igual.",
+    "<strong>Ξ</strong> (se lee “xi”) compara la puerta con el apuro: <span class=\"math\">Ξ = k⁰·√(t/D)</span>, con t el tiempo de carga. Ξ grande: la puerta sobra. Ξ chico: la puerta no da abasto.",
+    "<strong>ℓ</strong> compara dos tiempos: lo que tarda un ion en cruzar la partícula (d²/D) y lo que dura la carga: <span class=\"math\">ℓ = d²/(D·t)</span>. ℓ chico: llega al fondo de sobra. ℓ grande: no llega.",
+    "Estos números van de 0,0001 a 100, así que se usa <strong>escala logarítmica</strong>: log = 2 es 100, log = 0 es 1 y log = −2 es 0,01. Cada paso multiplica por 10."
+  ] },
+  { scene: "map", title: "El mapa", cap: "Mapa del modelo continuo (galpynostatic, corte en −0,15 V). Pasá el mouse o el dedo para ver valores.", beats: [
+    "Con esos dos números se arma un <strong>mapa</strong>. Cada punto es una carga completa, calculada con el modelo continuo. El color dice qué tan lleno quedó: oscuro es vacío y claro es lleno.",
+    "<strong>Arriba a la izquierda</strong> se llena casi todo: la puerta es rápida y el viaje es corto.",
+    "<strong>A la derecha</strong> manda la difusión: los iones no llegan al fondo. El borde es casi vertical, cerca de log ℓ = 0,3.",
+    "<strong>Abajo</strong> manda la puerta. El borde es una diagonal: si querés cargar el doble de rápido sin caer en la zona oscura, necesitás una puerta el doble de rápida.",
+    "Un material es un punto del mapa. <strong>Cargarlo más rápido lo mueve en diagonal hacia abajo y a la derecha</strong>, hacia zonas más oscuras. Por eso cargar rápido llena menos."
+  ] },
+  { scene: "kmc", title: "Monte Carlo cinético: de a un evento", cap: "Una caja chiquita de 6 × 10 lugares para ver cada paso del algoritmo.", beats: [
+    "El paper calcula lo mismo de otra manera: <strong>simula cada ion</strong>. En cada momento pueden pasar tres cosas: un ion <strong>entra</strong>, un ion <strong>sale</strong> o un ion <strong>salta</strong> a un lugar vecino.",
+    "Cada cosa tiene una <strong>velocidad</strong> que depende de una <strong>barrera de energía</strong>, un escalón que hay que saltar. Escalón bajo: pasa seguido. Escalón alto: casi nunca. <span class=\"math\">Γ = ν₀·e^(−barrera/kT)</span>",
+    "¿Qué pasa ahora? Se gira una <strong>ruleta</strong> donde cada evento posible ocupa una porción proporcional a su velocidad. Los más rápidos salen más seguido.",
+    "¿Cuánto tiempo pasó? Se tira otro número al azar: <span class=\"math\">Δt = −ln(ξ)/ΣΓ</span>. Si hay muchas cosas que pueden pasar, el reloj avanza a pasitos cortos.",
+    "Para cumplir con la corriente fija, en cada paso se ajusta la <strong>presión de entrada μ</strong> hasta que entren justo los iones pedidos. De ahí sale el voltaje: <span class=\"math\">φ = −μ/e</span>. Con pocos lugares libres, μ se dispara.",
+    "Y se repite, millones de veces, hasta el voltaje de corte. Las barreras se calculan a partir de k⁰ y D, así que cada simulación cae en un punto conocido del mapa y se puede comparar."
+  ] },
+  { scene: "play", title: "Probalo vos", cap: "Tocá el mapa para elegir un punto. La caja simulada es de 14 × 12 × 14 lugares.", beats: [
+    "<strong>Tocá un punto del mapa.</strong> La compu arma una caja con las barreras que corresponden a ese punto y la carga ion por ion. A la derecha ves una rebanada de la caja y el voltaje.",
+    "Al final compará el número del <strong>kMC</strong> con el del <strong>modelo continuo</strong>: si coinciden, las dos descripciones cuentan la misma física. Acá el voltaje se mide promediado en intervalos cortos, como un voltímetro.",
+    "Probá también <strong>g</strong>: iones que se atraen o se repelen. Ahí el kMC y el modelo continuo ya no tienen por qué coincidir, y eso es parte de lo que estudiamos. La franja oscura de la izquierda queda afuera porque ahí la simulación tardaría demasiado."
+  ] },
+  { scene: "results", title: "Qué encontró el paper", cap: "Resultados del paper. El gráfico de cajas chicas se simula en vivo.", beats: [
+    "<strong>Primera prueba:</strong> con corriente fija, el estado de carga tiene que crecer en línea recta con el tiempo, y más empinada cuanto más corriente. El kMC lo cumple.",
+    "<strong>Repetir y agrandar.</strong> Una sola simulación tiembla por el azar. Promediando muchas corridas y usando cajas más grandes, el error baja de 4,11 % (1 corrida, caja 20³) a 0,37 % (64 corridas, caja 40³).",
+    "<strong>Pocos lugares en la entrada, corte antes de tiempo.</strong> Con pocas casillas en la superficie, el voltaje salta y toca el corte antes. Acá lo simulamos con 25, 100 y 400 lugares de entrada (12 de profundidad).",
+    "<strong>Profundidad.</strong> Cuando manda la difusión, la caja tiene que ser profunda: con 20 lugares de profundidad el error era 6,35 %, y con 60 bajó a 1,71 %.",
+    "<strong>La prueba final:</strong> eligieron cinco puntos del mapa en zonas distintas, y en todos el kMC coincidió con el modelo continuo. Conclusión: el kMC reproduce la física del mapa, y ahora se le pueden agregar cosas que las ecuaciones no tienen."
+  ] },
+  { scene: "ours", title: "Lo que hacemos nosotros", cap: "La parte de la tesis: interacciones entre iones y mapas a partir de pocos puntos.", beats: [
+    "En el paper los iones <strong>se ignoran entre sí</strong>. En la realidad se atraen o se repelen. Nosotros lo agregamos con un número, <strong>g</strong>: negativo si se atraen, positivo si se repelen.",
+    "Con interacciones, el mapa cambia. Cuando se atraen aparece un <strong>acantilado</strong>: una línea donde se pasa de lleno a casi vacío de golpe.",
+    "El problema: con kMC, cada punto del mapa tarda <strong>de minutos a más de un día</strong> en un cluster, y un mapa de 128 × 128 tiene 16.384 puntos. Calcularlo entero no da.",
+    "La idea de la tesis: simular <strong>pocos puntos</strong> y <strong>reconstruir</strong> el resto del mapa, como quien completa una foto a la que le faltan píxeles.",
+    "Por eso no medimos en una grilla pareja: ponemos <strong>más puntos cerca del borde</strong> y rellenamos con interpolación y con una red neuronal (Deep Image Prior). Ahora lo estamos haciendo con kMC de verdad, en los clusters del CCAD de la UNC."
+  ] }
+];
+
+// ============================================================ navigation
+const $ = id => document.getElementById(id);
+const elBeats = $("beats"), elUI = $("ui");
+const seen = new Set();
+let ci = 0, bi = 0;
+const chips = CH.map((c, k) => {
+  const bt = document.createElement("button"); bt.type = "button"; bt.textContent = k + 1; bt.title = c.title;
+  bt.setAttribute("aria-label", "Capítulo " + (k + 1) + ": " + c.title);
+  bt.addEventListener("click", () => go(k, 0)); $("chapters").appendChild(bt); return bt;
+});
+const totalBeats = CH.reduce((a, c) => a + c.beats.length, 0);
+function renderUI() {
+  const sc = SCN[CH[ci].scene], items = sc.ui ? sc.ui(bi) : null;
+  elUI.innerHTML = "";
+  (items || []).forEach(it => {
+    const bt = document.createElement("button"); bt.type = "button"; bt.textContent = it.label;
+    if (it.pressed !== undefined) bt.setAttribute("aria-pressed", it.pressed ? "true" : "false");
+    bt.addEventListener("click", () => { it.on(); renderUI(); });
+    elUI.appendChild(bt);
+  });
+}
+function render(chChanged) {
+  const ch = CH[ci];
+  $("eyebrow").textContent = "Capítulo " + (ci + 1) + " de " + CH.length;
+  $("title").textContent = ch.title;
+  $("cap").textContent = ch.cap;
+  cv.setAttribute("aria-label", ch.title);
+  if (chChanged) {
+    elBeats.innerHTML = "";
+    ch.beats.forEach(h => { const li = document.createElement("li"); li.className = "beat"; li.innerHTML = h; elBeats.appendChild(li); });
+  }
+  [...elBeats.children].forEach((li, k) => { li.hidden = k > bi; li.classList.toggle("now", k === bi); });
+  seen.add(ci);
+  chips.forEach((bt, k) => { bt.classList.toggle("seen", seen.has(k)); if (k === ci) bt.setAttribute("aria-current", "step"); else bt.removeAttribute("aria-current"); });
+  const done = CH.slice(0, ci).reduce((a, c) => a + c.beats.length, 0) + bi + 1;
+  $("bar").style.width = (done / totalBeats * 100) + "%";
+  $("count").textContent = "Paso " + (bi + 1) + " de " + ch.beats.length;
+  $("prev").disabled = ci === 0 && bi === 0;
+  const lastBeat = bi === ch.beats.length - 1, lastCh = ci === CH.length - 1;
+  const nl = lastBeat ? (lastCh ? "Volver al inicio ↺" : "Siguiente capítulo →") : "Siguiente →";
+  $("next").innerHTML = '<span class="lbl">' + nl.slice(0, -2) + " </span>" + nl.slice(-1);
+  $("next").setAttribute("aria-label", nl.slice(0, -2));
+  renderUI();
+}
+function go(c, b) {
+  const chChanged = c !== ci || !go.started; go.started = true;
+  ci = c; bi = b;
+  const sc = SCN[CH[ci].scene];
+  if (chChanged && sc.enter) sc.enter();
+  if (sc.onBeat) sc.onBeat(bi);
+  render(chChanged);
+  const h = "#cap-" + (ci + 1); if (location.hash !== h) { try { history.replaceState(null, "", h); } catch (e) {} }
+  speak();
+  if (chChanged) {
+    const top = $("main").getBoundingClientRect().top;
+    if (top < 0) window.scrollTo({ top: window.scrollY + top - 8, behavior: "smooth" });
+  } else {
+    const li = elBeats.children[bi]; if (li) { const rc = li.getBoundingClientRect(); if (rc.bottom > innerHeight - 70) li.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  }
+}
+function next() { const ch = CH[ci]; if (bi < ch.beats.length - 1) go(ci, bi + 1); else go(ci < CH.length - 1 ? ci + 1 : 0, 0); }
+function prev() { if (bi > 0) go(ci, bi - 1); else if (ci > 0) go(ci - 1, CH[ci - 1].beats.length - 1); }
+$("next").addEventListener("click", next);
+$("prev").addEventListener("click", prev);
+addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next(); }
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev(); }
+});
+// ---- narration (browser speech synthesis)
+const synth = window.speechSynthesis;
+let narr = false, ntok = 0, voice = null;
+function pickVoice() {
+  if (!synth) return;
+  let best = null, bs = -1;
+  for (const v of synth.getVoices()) {
+    const l = v.lang.replace("_", "-").toLowerCase(); if (!l.startsWith("es")) continue;
+    let s = /natural|neural|online/i.test(v.name) ? 4 : /google/i.test(v.name) ? 2 : 0;
+    s += l === "es-ar" ? 3 : /es-(419|us|mx|co|cl|uy)/.test(l) ? 2 : l === "es-es" ? 1 : 0;
+    if (s > bs) { bs = s; best = v; }
+  }
+  voice = best;
+}
+const SAY = [[/\s*\(SoC[^)]*\)/g, ""], [/k⁰/g, "ka cero"], [/Ξ/g, "xi"], [/ℓ/g, "ele"], [/μ/g, "mu"], [/(\d),(\d+) V\b/g, "$1 coma $2 voltios"],
+  [/−/g, "menos "], [/(\d+)³/g, "$1 al cubo"], [/(\d+)C\b/g, "$1 C"], [/\bkMC\b/g, "ka eme ce"], [/\bSoC\b/g, "estado de carga"], [/ × /g, " por "],
+  [/\bCCAD\b/g, "ce ce a de"], [/[“”]/g, ""], [/\(d\)/g, "(de)"], [/\bg\b/g, "ge"]];
+function spoken() {
+  const li = elBeats.children[bi]; if (!li) return "";
+  const c = li.cloneNode(true); c.querySelectorAll(".math").forEach(m => m.remove());
+  let s = c.textContent.replace(/\s+/g, " ").trim();
+  if (bi === 0) s = "Capítulo " + (ci + 1) + ". " + CH[ci].title + ". " + s;
+  for (const [a, b] of SAY) s = s.replace(a, b);
+  return s;
+}
+function speak() {
+  if (!narr || !synth) return;
+  synth.cancel(); const tok = ++ntok;
+  if (!voice) pickVoice();
+  const parts = (spoken().match(/[^.!?:]+[.!?:]?/g) || []).map(p => p.trim()).filter(p => p.length > 1);
+  if (!parts.length) return;
+  parts.forEach((p, k) => {
+    const u = new SpeechSynthesisUtterance(p);
+    u.lang = voice ? voice.lang : "es-AR"; if (voice) u.voice = voice; u.rate = 1;
+    if (k === parts.length - 1) u.onend = () => {
+      if (tok !== ntok || !narr) return;
+      setTimeout(() => {
+        if (tok !== ntok || !narr) return;
+        if (ci === CH.length - 1 && bi === CH[ci].beats.length - 1) setNarr(false); else next();
+      }, 1500);
+    };
+    synth.speak(u);
+  });
+}
+function setNarr(on) {
+  narr = on; const b = $("narr");
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.innerHTML = on ? '❚❚<span class="lbl"> Pausar</span>' : '▶<span class="lbl"> Narrar</span>';
+  b.setAttribute("aria-label", on ? "Pausar la narración" : "Narrar con voz");
+  if (on) speak(); else { ntok++; if (synth) synth.cancel(); }
+}
+if (synth && window.SpeechSynthesisUtterance) {
+  $("narr").hidden = false; pickVoice();
+  try { synth.addEventListener("voiceschanged", pickVoice); } catch (e) {}
+  $("narr").addEventListener("click", () => setNarr(!narr));
+  addEventListener("pagehide", () => synth.cancel());
+}
+
+function fromHash() { const m = /^#cap-(\d+)$/.exec(location.hash); const k = m ? clamp(+m[1] - 1, 0, CH.length - 1) : 0; if (k !== ci || !go.started) go(k, 0); }
+addEventListener("hashchange", fromHash);
+
+function evXY(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }
+cv.addEventListener("pointermove", e => { const sc = SCN[CH[ci].scene]; if (sc.pointer) sc.pointer(...evXY(e), "move"); });
+cv.addEventListener("pointerdown", e => { const sc = SCN[CH[ci].scene]; if (sc.pointer) sc.pointer(...evXY(e), "down"); });
+cv.addEventListener("pointerleave", () => { const sc = SCN[CH[ci].scene]; if (sc.pointer) sc.pointer(-1, -1, "leave"); });
+
+fromHash();
+let last = performance.now(), Tt = 0;
+function loop(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; Tt += dt;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = C.panel; ctx.fillRect(0, 0, W, H);
+  try { SCN[CH[ci].scene].frame(dt, Tt, bi); } catch (err) { if (!loop.err) { loop.err = 1; console.error(err); } }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>

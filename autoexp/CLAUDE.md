@@ -364,3 +364,179 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   Corregido vs viejo: Δ ≤ 0.02 en 11/12 puntos (punto log Ξ 1.43 / log ℓ −0.50: 0.75 → 0.79); la meseta sigue en 0.79-0.86
   (continuo 0.87-0.97) y el acantilado 0.2-0.3 debajo del continuo. Todas terminan por corte, σ réplicas 0.007. Los 4
   puntos que el loop nuevo (`kmc_ef/g4`) ya midió coinciden (±0.01). `autoexp/kmc/g4/refresco_prueba/comparacion.{py,png,csv}`.
+- **22/10: chequeo de los pseudo de `kmc_ef` (pedido del usuario: ver más adelante que no haya mucha diferencia).** Los pseudo
+  (cortados por el tope de 8 h, valor por monotonía en ℓ) se corren hasta el final con checkpoint, 1 réplica, aparte de
+  los loops (no se cargan en los kmc.json). `autoexp/kmc_ef_pseudo/armar.py <copia de kmc_ef>` arma `tanda_XX.csv` solo
+  con los pseudo nuevos → Serafín `~/kmc/tandas/ef_pseudo_ckpt_XX/`, relevo `scripts/kmc_largo_relevo.sh` con `NREP=1
+  KMC_DIR='$HOME/kmc/ef' NICE=19`, log `autoexp/kmc_ef_pseudo/relevo_XX.log` en Mendieta. Tanda 01: 49 pts (g -8,-7,-4,
+  -3,0,1,4; log ℓ -3.53 y -2.49), step 433758.13 desde 22/10 11:51, relevo a 433759. Tanda 02 (23/10 12:41): 76 pts de
+  los 13 g (los de g -6,-5,-2,-1,2,3 + los nuevos del resto), step 433760.23 (rome40), log `relevo_02.log`. Ojo: `kmc_largo.sh`
+  arranca todas las corridas a la vez (no respeta `-c`); con nice 19 solo le quita núcleos a la parte 4 del 64×64.
+  **Pendiente: otra tanda al final de los loops; relanzar los relevos 01 y 02 con contenedores nuevos.**
+- **23/10 12:50: relevo de 433757/58 → contenedores 436791/92** (en cola). `reuse_next` = 436791 en g -8,-4,0,4 y
+  436792 en g -7,-3,1 (backup `autoexp/kmc_ef/_backup_2310_relevo/`, script `~/reuse_next_2310.sh` en Mendieta: espera a
+  que el loop duerma, kill, edita, `kmc_auto_all.sh`). Relevos de parte 1 / parte 2 / pseudo 01: **sucesores** en el login
+  (`bash -c 'while kill -0 <relevo viejo>; ...; exec kmc_largo_relevo.sh ... <nuevo>'`, mismo log) que arrancan recién
+  cuando sale el relevo viejo → nunca dos steps sobre la misma tanda. Parte 1 → 436791, parte 2 y pseudo 01 → 436792
+  (pseudo 01 pasa antes por 433759). **Falta lo mismo para 433759/60 (vencen 24/10 ~22:00): g -6,-2,2,-5,-1,3, partes
+  3 y 4, pseudo 02.**
+  Al terminar: `kmc_results` + comparar contra `kmc.json["known"]` de cada pseudo.
+- **23/10 17:55: reinicio del login de Mendieta → se cayeron los 13 loops y los 6 relevos** (todo corría ahí; no hay
+  `@reboot` en Mendieta). 433759/60 vencieron 24/10 17:08 (no 22:00) y 436791/92 quedaron vacíos desde 24/10 05:34.
+  Estado al cortar: 13 g 800/1248, crudo log ℓ < −2.5 193/1024, pseudo 29/125 (`autoexp/kmc_ef_estado/avance.py <copia
+  kmc_ef> <copia liviana con res.csv por tanda>` → `avance.png`). **24/10 23:30 relanzado todo en 436791/92**: g -6,-2,2 →
+  `reuse_job` 436791 y g -5,-1,3 → 436792 (sin `reuse_next`; backup `autoexp/kmc_ef/_backup_2410_relanzo/`), loops con
+  `kmc_auto_all.sh`, relevos (`NREP=1 KMC_DIR='$HOME/kmc/ef' NICE=19`) p1, p3, pseudo 01 → 436791 y p2, p4, pseudo 02 →
+  436792. OJO: los nodos rome tienen **64 núcleos**: 7 g × 16 en 436791 y 6 × 16 en 436792 = sobreuso 1.75× / 1.5×
+  (tandas más lentas, más cortadas por el tope de 8 h) y el fondo con nice 19 casi no avanza hasta que terminen los loops.
+  Ritmo medido 22-23/10 con 4 contenedores: ~4 h por tanda de 4 puntos. 436791/92 vencen 26/10 05:34.
+- **26/10 13:00: contenedores nuevos 437055-58** (436791/92 vencieron 26/10 05:34; desde ahí los loops mandaban
+  tandas sueltas de 8 h, 4 a la vez). `reuse_job`/`reuse_cores 16`, sin `reuse_next`: 437055 = g -8,-4,0,4 ·
+  437056 = g -7,-3,1 · 437057 = g -6,-2,2 · 437058 = g -5,-1,3 (13 × 16 = 208 de 256 núcleos, sin sobreuso).
+  Script `~/reuse_2610.sh` en Mendieta, backup `autoexp/kmc_ef/_backup_2610_relanzo/`. Los 10 sueltos en cola
+  (436948-68) quedaron con `scontrol hold`: los migra cada loop cuando corre su contenedor (si alguno no migra,
+  `scontrol release`); los 4 sueltos que corrían (436941-43, 436947) siguieron normales. Relevos (`NREP=1
+  KMC_DIR='$HOME/kmc/ef' NICE=19`): crudo p1 → 437055, p2 → 437056, p3 → 437057, p4 → 437058; pseudo 01 → 437057,
+  pseudo 02 → 437058. Estado al relanzar: 13 g 1040/1248 (771 medidos + 269 pseudo, 51 en tandas), crudo
+  log ℓ < −2.5 ~196/1024, pseudo ~41/125. Vencen 48 h después de arrancar (ver `squeue`).
+- **27/10: manchas cerca del acantilado en g −3…+2 = pseudo bajos** (cortados a 8 h, sobre todo los del sobreuso 24-26/10):
+  23 pseudo con 0.1-0.4 donde el continuo da 0.65-0.95 (log ℓ −3.3…−2.3, log Ξ −2.4…−1.8), sin medidos cerca. 19 no habían
+  entrado al chequeo. Además, pegado al acantilado el pseudo también sobreestima (en (−2.2, −2.5): 0.80-0.94 vs real 0.35-0.72,
+  g −2…+1). En g −8…−4 los medidos bajos en log Ξ ≈ −0.5, log ℓ ≈ −1 son reales (vecinos coinciden). `armar.py` ahora ordena:
+  primero los prioritarios (≤ 14 px de un cero medido o valor < 0.5). **Tanda 03 = solo los 81 prioritarios** (de 205 nuevos;
+  cubre 22/23 manchas, falta g−3 (83,15) con 0.63) → Serafín `~/kmc/tandas/ef_pseudo_ckpt_03/`, step 437055.15 desde 27/10
+  13:55, relevo con **`NICE=10`** (le gana al crudo con 19, cede a los loops), log `autoexp/kmc_ef_pseudo/relevo_03.log`.
+  Los otros 124 salen en la próxima `armar.py` (al final de los loops). Ojo `kmc_results`: 2 pseudo terminados (log Ξ 1.43)
+  dan SoC 5.92 / 1.47 por las filas basura del fin por NaN (error 2): descartarlos al comparar.
+  **Con los contenedores nuevos (437055-58 vencen 28/10 ~14:00-16:20): relanzar también el relevo de pseudo 03 (NICE=10).**
+- **28/10 15:40: contenedores nuevos 437631-34** (437055-57 vencieron 28/10 ~14:07; 437058 vence ~16:20). Loops: 11/13
+  `LISTO control`; faltan g −2 / g −1 (controles 437552/54 en cola) y g4 (últimos 2 puntos, 437544 en cola) — no se tocaron
+  sus `kmc.json`. Estado: crudo log ℓ < −2.5 237/1024 (p1 67, p2 62, p3 54, p4 54), pseudo 85/206 (01 30/49, 02 37/76,
+  03 18/81). Relevos (`NREP=1 KMC_DIR='$HOME/kmc/ef'`), ya sin loops que proteger: **crudo `NICE=10`, pseudo `NICE=0`**
+  (prioridad a las manchas de pseudo 03). 437631 = p1 + pseudo 03 · 437632 = p2 + pseudo 01 · 437633 = p3 ·
+  437634 = p4 + pseudo 02 (sucesores en el login que esperan a que salgan los relevos viejos 1187016/1187088 de 437058).
+  Mismos logs de siempre (`autoexp/kmc/g-4/grid64_refresco/ckpt/relevo_p{k}.log`, `autoexp/kmc_ef_pseudo/relevo_0{1,2,3}.log`).
+- **30/10: tanda 04 de pseudo = 69 de los 174 que no estaban en ninguna tanda** (con checkpoint corrían 206/380; los 174 son
+  los 124 postergados el 27/10 + los pseudo nuevos de los loops hasta el 29/10). Criterio: valor del pseudo < 0.8 (los de la
+  meseta, ≥ 0.9, casi no pueden cambiar). `armar.py` sobre la copia de hoy → `tanda_04.csv` filtrada a esos 69; los otros 105
+  los arma el próximo `armar.py`. Repartida por la carga de `NICE=0` de cada contenedor en `tanda_04/parte_{a,b,c}.csv`
+  (41 / 23 / 5) → Serafín `~/kmc/tandas/ef_pseudo_ckpt_04{a,b,c}/`, relevos `NREP=1 KMC_DIR='$HOME/kmc/ef' NICE=0` en
+  437633 / 437632 / 437634 (steps .1 / .2 / .2 desde 30/10 ~13:30), logs `autoexp/kmc_ef_pseudo/relevo_04{a,b,c}.log`.
+  **Con los contenedores nuevos (437631/32 vencen 31/10 ~13:05, 437633/34 ~20:20) relanzar también estos 3 relevos.**
+  Por qué: en g1 y g−1 el chequeo mostró pseudo errados por 0.2-0.5 junto al acantilado (pozo azul de g−1 en log ℓ −3.3…−2.5,
+  log Ξ −2.4…−1.6). Prueba local g1 con los checkpoint: `kmc_ef_estado/g1_corregido.png` (14 pseudo terminados erraban RMS 0.12,
+  máx 0.45; el control no lo ve porque está en log ℓ ≥ −2.7). Figuras del día: `kmc_ef_estado/finales.{py,png}` (13 g:
+  final | continuo | diferencia), `g-1_detalle.png`. Ojo g4: control 437719 en cola (`reuse_job` viejo 437055).
+- **2/11: NODE_FAIL de 437633/34 (31/10 17:07) → relevos caídos ~2 días.** Slurm los reencoló con el mismo ID (volvieron
+  1/11 ~02:00, vencen 3/11 ~02:00/02:30) pero los relevos los dieron por terminados y salieron: 34 h con dos nodos vacíos.
+  `kmc_largo_relevo.sh` ahora, cuando el contenedor deja de correr, mira si volvió a cola (PENDING/REQUEUED) y lo espera.
+  Relanzados 2/11 12:40 los 10 relevos: 437633 = p1, p3 (`NICE=10`) + pseudo 03, 04a (`NICE=0`) · 437634 = p2, p4
+  (`NICE=10`) + pseudo 01, 02, 04b, 04c (`NICE=0`). Mismos logs. Estado: 13 g 1248/1248 (868 medidos + 380 pseudo), crudo
+  log ℓ < −2.5 325/1024, pseudo 174/275 (+105 sin tanda). Figuras regeneradas: `kmc_ef_estado/{avance,finales}.png`.
+  Contenedores nuevos (pedidos por el usuario 2/11): 438392 (sigue a 437633) y 438393 (sigue a 437634); los 10 relevos
+  tienen sucesores en el login (`while kill -0 <relevo>; ...; exec kmc_largo_relevo.sh ... <nuevo>`, mismos logs).
+- **2/11: SoC 0 "arriba de la frontera" en el crudo = artefacto de la copia liviana.** Con `tail -5` de `datos`, en las corridas
+  con fin por NaN (28 de 499 terminadas con checkpoint) las 5 filas son todas basura → `kmc_results` daba 0 (reales 0.71-0.97).
+  Copia liviana ahora: `{ grep -vE "inf|nan" datos | tail -5; tail -5 datos; }`. Además `kmc_results.read_datos` corta en el
+  primer salto de t (> 3 pasos o hacia atrás): la basura puede traer filas finitas con SoC > 1 (2.13, 5.92, 7.5 en t ~1000).
+  Ningún `kmc.json` de los loops tenía valores > 1.
+- **2/11: corte en log ℓ = −3 (Maxi: "ese −4 en ele me parece exageradísimo, podríamos cortarlo en −3").** Crudo de g=-4 y
+  tandas de pseudo con checkpoint quedan en log ℓ ≥ −3.06 (crudo hasta la columna −3.05, pseudo hasta −3.01). En Serafín:
+  `tanda.csv` recortado (original en `tanda_completa.csv`), las 602 corridas de abajo frenadas con SIGTERM (guardaron
+  checkpoint, `rc=3`) y sus carpetas en `runs_cortadas/` (también las ya terminadas de abajo). Quedan 163 del crudo
+  (p1 35, p2 35, p3 41, p4 52) y 33 pseudo (02: 1, 03: 14, 04a: 13, 04b: 5; 01 y 04c completos). Script
+  `cortar_l3.sh` (lo corrió el usuario: el clasificador no me deja frenar corridas). Ojo: `srun` dentro de `bash -s` se
+  come el stdin del script → usar `srun ... < /dev/null`. Los mapas/figuras se recortan a log ℓ ≥ −3 (pendiente).
+- **2/11: KMC con tope en vez de fin por NaN** (pedido del usuario): `kmc/investigacion_soc0/kmc_ckpt_ef_tope.cpp` = el
+  `_ef` en uso + arreglos de `NbinsMax = 4 × Nbins`: la corrida sigue después del tiempo nominal hasta tocar el corte o
+  hasta 4× nominal (sin escribir fuera ni NaN); `kmc.out` dice cómo terminó. Checkpoint versión 2 (no lee los de v1).
+  Compila con el `acumulador_claude.h` de `kmc/tamano_red/` (el de `investigacion_soc0/` es viejo, sin Guardar/Cargar).
+  Prueba de identidad con -DFIXEDSEED contra el viejo en curso. NO desplegado en Serafín.
+- **3/11: el login de Mendieta se reinició 2/11 16:26 → murieron los 10 relevos y sus sucesores** (otra vez; no hay `@reboot`).
+  437633/34 vencieron 3/11 ~02:00 y desde ahí no corre nada. Relanzados 3/11 ~13:50 (`NREP=1 KMC_DIR='$HOME/kmc/ef'`) los 7
+  pendientes, esperando a 438392/93 (en cola, Priority): 438392 = crudo p1, p3 (`NICE=10`) + pseudo 03, 04a (`NICE=0`) ·
+  438393 = crudo p2, p4 (`NICE=10`) + pseudo 04b (`NICE=0`). Mismos logs. Estado: crudo log ℓ −3…−2.5 306/384 (p1 79, p2 84,
+  p3 74, p4 69 de 96), pseudo 170/185 (01, 02, 04c completos; 03 58/62, 04a 25/33, 04b 13/16) + 105 sin tanda.
+  Los 13 g `LISTO control` (copia `kmc_ef_estado/finales_0311/`). Figuras de diapo recortadas a log ℓ ≥ −3:
+  `kmc_ef_estado/finales_diapo.py` → `diapo_{mapas,diferencias,corrimiento}.png`, `diapo_resumen.csv`. Corrimiento vs g:
+  acantilado Δ log Ξ ≈ 0.106·g (−0.85 en g=−8, +0.38 en g=+4); caída en ℓ −1.46 en g=−8, −0.46 en g=−4, ~0 en g ≥ 0 (no
+  satura). Deck de la reunión 4/11: `presentaciones/presentacion9_04_11/`.
+- **3/11 tarde: pseudo terminados cargados en los mapas finales (sin tocar `kmc_ef/`).** Liviana de las tandas de pseudo:
+  `kmc_ef_estado/liviana_0311/` (170 terminados en log ℓ ≥ −3). **65 de 170 terminaron por NaN sin tocar el corte** (E del
+  último intervalo > −0.13 V; error 2) → su SoC es cota, no final (en g=+2, (12,32) log Ξ 1.43 daba 0.788 y empeoraba el
+  control 0.011 → 0.022). `kmc_ef_estado/armar_reales.py`: 105 → medidos, 65 → siguen pseudo con max(pseudo, SoC).
+  Estados nuevos en `autoexp/kmc_ef_reales/g<g>/` (local y Mendieta) para g −5…+1 y +4 (g ≤ −6, +2, +3 cambian ≤ 0.04 →
+  quedan los originales); DIP Mendieta 1185506-13 + `kmc_dip fuse`; `cerrar_reales.py` → control con los mismos puntos y
+  copia combinada `kmc_ef_estado/finales_0311_reales/`. Control: g−5 .021→.018, g−4 .041→.035, g−3 .027→.029, g−2 .027→.029,
+  g−1 .052→.051, g0 .021→.016, g1 .010→.009, g4 .022→.019. Antes/después (TPS): `pseudo_antes_despues.{py,png,csv}`
+  (pozo de g−1 cambia hasta 0.69). Figuras `diapo_*.png` regeneradas desde la copia combinada (las viejas: `*_con_pseudo`).
+- **4/11 00:20: Serafín en mantenimiento (`beegfs maint`, los 64 nodos draining/drained)**; 438392/93 en cola, no corre nada desde
+  3/11 ~02:00. Estado sin cambios: crudo log ℓ −3…−2.5 306/384, pseudo 170/185. Los 7 relevos siguen vivos en el login de Mendieta.
+  Resumen para la reunión: `presentaciones/preliminar_maxi_conicet/README.md`.
+- **4/11 12:42: binario con tope desplegado SOLO para los "verdes" del crudo g=-4.** Prueba de identidad local (-DFIXEDSEED,
+  log Ξ 0 / log ℓ 0, fin por corte): `datos` con el mismo md5 que `kmc_ckpt_ef`. Serafín `~/kmc/tope/kmc_ckpt` (fuente
+  `kmc_ckpt_ef_tope.cpp` + `acumulador_claude.h` de `tamano_red/`, gcc/12.3.0; tiene el `KMC_VMD`). Lo de `ef/` y `refresco/`
+  no se tocó. Verdes = corridas del crudo que terminaron por el límite del arreglo (fin por NaN) y quedaron bajas: unión de
+  SoC < 0.85 en log Ξ ≥ 0, log ℓ −3…−1 (15) y > 0.1 debajo de la mediana de vecinos normales (14) → 18 puntos.
+  `autoexp/kmc/g-4/grid64_refresco/verdes_tope/{tanda,antes}.csv` → Serafín `~/kmc/tandas/g-4_verdes_tope/`, relevo en el
+  login de Mendieta (`NREP=1 KMC_DIR='$HOME/kmc/tope' NICE=0`, contenedor 438393, log `.../verdes_tope/relevo.log`).
+  `kmc.out` dice "fin por corte en el bin N" o "fin por tope". Al terminar: `kmc_results` y comparar con `antes.csv`.
+- **8/11 02:30: pseudo terminados todos + tanda con tope (`kmc_ef_pseudo/tope_01/`).** Las 6 tandas de pseudo con
+  checkpoint terminaron (03: 6/11, 04b: 6/11, 04a: 7/11): 185/185 en log ℓ ≥ −3. Liviana `kmc_ef_estado/liviana_0811/` y de
+  todas las corridas de los loops `kmc_ef_estado/liviana_loops_0811/` (5474 corridas; bajadas por stream, sin archivos en
+  el cluster). Los 18 verdes de g=−4 con tope terminaron 18/18 "fin por corte" (7/11).
+  **El criterio "E de la última fila > −0.13 V = fin por NaN" (de `armar_reales.py`, 3/11) está MAL**: el último bin
+  muchas veces no se imprime, así que la última E impresa queda arriba del corte aunque la corrida cortó. Criterio bueno:
+  índice del último bin = t_última / paso − 0.5 (paso = nominal / 200, `GrabaDif` escribe `TiempoMedio`); **≥ 198 = llegó al
+  nominal = cota**, 196-198 = dudoso. Con eso: pseudo 18 cota + 5 dudosos de 185 (con E daban 70; el 3/11 eran "65" →
+  ~47 que quedaron como pseudo eran medidos de verdad: corregir `armar_reales.py` antes de rehacer los mapas). Loops:
+  85 de 3899 corridas terminadas llegaron al nominal (E daba 1572); de los 848 medidos en log ℓ ≥ −3: 793 limpios, 38 con
+  alguna réplica en el nominal (la mediana de las buenas cambia ≤ 0.03), **17 sin ninguna réplica limpia** (todos en la meseta,
+  0.83-0.99). Lista: `kmc_ef_estado/medidos_fin_nan_0811.csv` (55 filas).
+  Tanda con tope: se lanzó con las 70 del criterio viejo → Serafín `~/kmc/tandas/ef_pseudo_tope_01/`, relevo en el login de
+  Mendieta (`NREP=1 KMC_DIR='$HOME/kmc/tope' NICE=0`, 64 núcleos, "438393 439038", log
+  `autoexp/kmc_ef_pseudo/relevo_tope_01.log`): corrió en 438393 (vence 8/11 04:28) y sigue en 439038 (pedido 8/11,
+  `--test-only` estimaba inicio 12/11). **ANTES de que arranque 439038:** cambiar `tanda.csv` por `tope_01/tanda_recortada.csv`
+  (40 = 23 pseudo + 17 medidos, `recortada_antes.csv`) y mover a `runs_cortadas/` las 47 de `tope_01/sobran.txt` (si
+  no, el relevo las cuenta en `pendientes` y las 47 gastan el nodo). Las 17 de los medidos no tienen carpeta: arrancan solas.
+  Quedan además 89 pseudo de meseta (≥ 0.8) que nunca entraron en una tanda (baja prioridad).
+- **9/11: tanda con tope recortada antes de que arranque 439038** (estimado 10/11 12:00): en Serafín
+  `ef_pseudo_tope_01/tanda.csv` = `tanda_recortada.csv` (40 = 23 pseudo con carpeta + 17 medidos sin carpeta), la de 70
+  guardada en `tanda_completa_70.csv`, las 47 de `sobran.txt` en `runs_cortadas/`. El relevo (login Mendieta) relee
+  `tanda.csv` en cada chequeo: no hizo falta relanzarlo.
+  **Crudo g=−4 completo en log ℓ ≥ −3**: p1–p4 384/384 `rc=0` (terminaron 6–7/11) + 18 verdes con tope. Liviana
+  `kmc_ef_estado/liviana_0911/` (con `res.csv`/`corridas.csv` por tanda). `crudo_actual.py` ahora toma
+  `g-4_verdes_tope/res.csv` y acepta log ℓ mínimo → `crudo_actual_l-3.png`: 3392/3392, RMS vs continuo 0.206, **167
+  puntos todavía "llegaron al nominal" (cota)**, todos en la meseta (log ℓ ≲ −0.8, log Ξ ≳ −1). Los 18 verdes con tope subieron
+  +0.10…+0.49 (mediana +0.20) respecto del valor al nominal → las 167 cotas subestiman: candidatas a otra tanda con tope.
+  13 g: sin cambios desde los mapas "reales" del 3/11 (`diapo_mapas.png`); sigue pendiente corregir el criterio de
+  `armar_reales.py` (~47 pseudo que eran medidos) y rehacer mapas.
+- **9/11 tarde: 13 g rehechos con el criterio de fin corregido.** `armar_reales.py` usa el índice del último bin
+  (k ≥ 198 cota, k = 197 dudoso → cota; k ≤ 196 medido): de 185 pseudo terminados 163 → medidos, 22 cotas (3/11: 105/65).
+  Estados en `autoexp/kmc_ef_reales_0911/g<g>/` (local y Mendieta), DIP Mendieta 1186275-87 (`dipr3_g*`, ~7 min c/u),
+  `kmc_dip fuse`, `cerrar_reales.py` con base `finales_0311_reales/` (la de `finales/` no tiene `resultados_control.csv`
+  en todos los g) → `kmc_ef_estado/finales_0911_reales/`. Control 3/11 → 9/11: g−8 .030→.031, g−7 .048→.049,
+  g−6 .028→.028, g−5 .018→.016, g−4 .035→.040, g−3 .029→.028, g−2 .029→.027, g−1 .051→.051, g0 .016→.018, g1 .009→.010,
+  g2 .011→.013, g3 .013→.012, g4 .019→.019 (cambios chicos y para los dos lados; corrimiento vs g igual). Figuras
+  `diapo_*.png` regeneradas (las del 3/11: `diapo_*_0311.*`). Imagen de todo lo terminado: `estado_terminado.py` →
+  `kmc_ef_estado/estado_terminado.png` (13 mapas + crudo g=−4 + corrimiento + tabla de control).
+- **9/11: megaimagen para los directores** (`kmc_ef_estado/megaimagen.py` → `megaimagen.png`, pedido: "resultado y
+  comparación, puntos simulados y no mucho más"): arriba 13 g × (continuo | KMC reconstruido con sus 96 puntos | KMC −
+  continuo); abajo g=−4 crudo 64×64 (3456 simulaciones, con los verdes con tope) | reconstrucción con 96 puntos |
+  reconstrucción − crudo (RMS 0.087) y barras de error medio |reconstruido − simulado| por g en 385 puntos KMC no usados (0.006–0.032;
+  reemplazó al corrimiento vs g por pedido del usuario). Sin tablas ni
+  control. Lee `finales_0911_reales/`, `liviana_0911/` y `diapo_resumen.csv`. **Borrador**: regenerar cuando entren los
+  resultados de 439038 (tope, 40 puntos de meseta). Chequeo de g=−4 (.035 → .040): solo cambió un dato ((25,21) 0.78 →
+  0.99); el RMS sube por 3 puntos de control de la franja de Ξ alto (log Ξ 1.8–1.95) que ya subestimaba: variación de la
+  reconstrucción en el borde, no del criterio.
+- **9/11: mancha de la reconstrucción en g=−4 = punto (12,53)** (log Ξ 1.43, log ℓ −1.50): figuraba como medido 0.848 pero
+  es cota (única réplica llegó al nominal, `todas_nan` en `medidos_fin_nan_0811.csv`; ojo: `medidos_cota_0811.csv` es del
+  criterio viejo, ~330 filas, no usar). Crudo alrededor 0.88–0.98. Pasado a pseudo en `kmc_ef_reales_0911/g-4/kmc.json`
+  (copia previa `kmc_antes_12_53.json`), DIP 1186295 → reconstrucción en el punto 0.848 → 0.979, control g−4
+  .040 → .0225 (33 dB). Megaimagen regenerada. **Mismo caso en g−3 (12,53) = 0.829 (mancha visible)**, g−2 (12,53) 0.903,
+  y más suaves g−6/−1/0 (12,53); NO tocados.
+  **PENDIENTE (decidido 9/11: una sola pasada, no parchar g por g):** cuando termine 439038 (tope, 40 corridas, inicio
+  estimado 10/11 ~19:00) → bajar resultados, cargar en los 13 g (17 medidos-cota + pseudo de la tanda → medidos reales; lo
+  que siga en el tope queda cota), DIP solo de los g que cambian, `kmc_dip fuse`, `cerrar_reales`, `finales_diapo`,
+  `megaimagen.py` → esa es la imagen final para los directores. Opción: dejar la pasada en un script de cierre.
+  Fuera de alcance: 89 pseudo de meseta sin tanda y las 167 cotas del crudo g=−4 (quedan como cota).

@@ -48,6 +48,15 @@ def read_datos(path):
             continue  # encabezado
         if all(np.isfinite(v)):
             rows.append(v)
+    # Fin por NaN (pasa el tiempo nominal sin tocar el corte): entre la basura puede haber filas finitas con SoC > 1
+    # y t que salta (p. ej. 2.13 en t 1193 contra 5.29 nominal). Se corta en el primer salto de t (> 3 pasos o hacia atras).
+    if len(rows) > 3:
+        d = np.diff([r[2] for r in rows[:50]])
+        dt = float(np.percentile(d[d > 0], 25)) if (d > 0).any() else 0.0  # paso regular (robusto a la basura)
+        for k in range(1, len(rows)):
+            if dt > 0 and not 0 < rows[k][2] - rows[k - 1][2] <= 3 * dt:
+                rows = rows[:k]
+                break
     # Algunas corridas siguen escribiendo despues del final: un bloque de filas con SoC ~0 (0, -0.008, -0.22,
     # 0.010...) y E 0, 0.001 o +-inf, con t que salta. Las no finitas ya se descartaron; las otras se tomaban por
     # la ultima (SoC ~0 donde el real es 0.83-0.97). El SoC no baja durante la descarga: se saca la caida final.

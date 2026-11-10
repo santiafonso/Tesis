@@ -1,0 +1,486 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style></head><body>
+<title>Profundidad de la caja</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: misma identidad que "Ion por ion". Relato por pasos a la izquierda, escenario vivo a la derecha. */
+:root {
+  --paper: #ECF0F3; --panel: #FFFFFF; --ink: #13202B; --muted: #566676; --line: #D2DAE1;
+  --li: #C81E3A; --li-soft: #F6D6DC; --e: #B87A00; --host: #8EA2B3; --host-soft: #DCE4EA; --go: #1D7A58;
+  --n20: #8EA2B3; --n40: #B87A00; --n60: #C81E3A;
+  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0D141B; --panel: #141E28; --ink: #E3EBF1; --muted: #8E9FAD; --line: #24323F;
+    --li: #FF4C64; --li-soft: #3B1A22; --e: #F2B230; --host: #50657A; --host-soft: #1D2935; --go: #4CC79A;
+    --n20: #7F96AA; --n40: #F2B230; --n60: #FF4C64;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0D141B; --panel: #141E28; --ink: #E3EBF1; --muted: #8E9FAD; --line: #24323F;
+  --li: #FF4C64; --li-soft: #3B1A22; --e: #F2B230; --host: #50657A; --host-soft: #1D2935; --go: #4CC79A;
+  --n20: #7F96AA; --n40: #F2B230; --n60: #FF4C64;
+  color-scheme: dark;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--paper); color: var(--ink); font: 17px/1.6 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top { padding-block: 22px 6px; }
+.kicker { margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--li); }
+.top h1 { margin: 2px 0 4px; font: 800 clamp(30px, 4.4vw, 46px)/1.02 var(--display); letter-spacing: -0.03em; text-wrap: balance; }
+.lead { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 70ch; }
+.grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: start; padding-block: 14px 28px; }
+.story { min-width: 0; }
+.eyebrow { margin: 6px 0 0; font: 500 12px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.story h2 { margin: 4px 0 16px; font: 700 clamp(24px, 2.8vw, 32px)/1.1 var(--display); letter-spacing: -0.02em; text-wrap: balance; }
+.beats { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.beat { padding: 12px 16px; border-radius: 12px; border: 1px solid transparent; color: var(--muted); transition: background .35s, color .35s, border-color .35s; }
+.beat.now { background: var(--panel); border-color: var(--line); color: var(--ink); }
+.beat strong { color: var(--ink); }
+.beat.now strong { color: var(--li); }
+.beat .h { display: block; font: 700 13px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: inherit; margin-bottom: 2px; }
+.stage { margin: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+canvas { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 10px; }
+figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); padding: 8px 4px 2px; }
+.pager { position: sticky; bottom: 0; z-index: 5; background: var(--paper); border-top: 1px solid var(--line); padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.pager-in { display: flex; align-items: center; gap: 14px; }
+.pager button { font: 700 15px var(--body); border-radius: 999px; padding: 9px 18px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); white-space: nowrap; }
+.pager button.primary { background: var(--li); border-color: var(--li); color: #fff; }
+#narr[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.pager button:disabled { opacity: .4; cursor: default; }
+.progress { flex: 1; height: 6px; border-radius: 3px; background: var(--host-soft); overflow: hidden; min-width: 40px; }
+.progress span { display: block; height: 100%; width: 0; background: var(--li); transition: width .35s; }
+.count { font: 500 13px var(--mono); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.foot { padding-block: 22px 40px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.foot p { margin: 0 0 6px; max-width: 80ch; }
+.foot a { color: inherit; }
+button:focus-visible { outline: 3px solid var(--e); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .grid { grid-template-columns: 1fr; gap: 16px; }
+  .stage { order: -1; position: static; }
+  .count { display: none; }
+}
+@media (max-width: 520px) {
+  .pager button { padding: 9px 14px; font-size: 14px; }
+  .pager .lbl { display: none; }
+  #next .lbl { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) { .beat, .progress span { transition: none; } }
+</style>
+
+<header class="top wrap">
+  <p class="kicker">Ion por ion · capítulo extra</p>
+  <h1>Profundidad de la caja</h1>
+  <p class="lead">Qué midió Maxi en la Fig. 10 del paper: cuántos lugares de profundidad necesita la caja del kMC para dar lo mismo que el modelo continuo cuando manda la difusión. Con simulaciones que corren en tu navegador.</p>
+</header>
+
+<main class="grid wrap" id="main">
+  <section class="story" aria-live="polite">
+    <p class="eyebrow" id="eyebrow">Fig. 10 del paper</p>
+    <h2>Más capas, menos error</h2>
+    <ol class="beats" id="beats"></ol>
+  </section>
+  <figure class="stage">
+    <canvas id="cv" role="img" aria-label="Animación sobre la profundidad de la caja del kMC"></canvas>
+    <figcaption id="cap"></figcaption>
+  </figure>
+</main>
+
+<nav class="pager" aria-label="Avanzar">
+  <div class="wrap pager-in">
+    <button id="prev" type="button" aria-label="Anterior">←<span class="lbl"> Anterior</span></button>
+    <button id="narr" type="button" aria-pressed="false" aria-label="Narrar con voz" hidden>▶<span class="lbl"> Narrar</span></button>
+    <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+    <span class="count" id="count"></span>
+    <button id="next" type="button" class="primary" aria-label="Siguiente"><span class="lbl">Siguiente </span>→</button>
+  </div>
+</nav>
+
+<footer class="wrap foot">
+  <p>Paper: Gavilán-Arriazu, Ruderman, Bederian, Moran Vieyra y Leiva, <i>Entropy</i> 27, 663 (2025), sección 3.3 y Fig. 10. Las cajas de Maxi son de 60 × Ny × 60 con 64 corridas; las de esta página son de 12 × Ny × 12 (misma profundidad, menos ancho) y hasta 32 corridas, para que entren en un navegador.</p>
+  <p>Curva continua: galpynostatic, lámina plana, corte −0,15 V. Error: Σ|φ<sub>kMC</sub> − φ<sub>cont</sub>| / Σ|φ<sub>cont</sub>| × 100 (ec. 39, con valor absoluto). El voltaje del kMC se mide promediado en intervalos cortos.</p>
+  <p>Teclado: → avanza, ← retrocede. “Narrar” lee cada paso con la voz de tu navegador y avanza sola.</p>
+</footer>
+
+<script>
+(() => {
+"use strict";
+const W = 720, H = 480;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let DPR = 1;
+function fit() { DPR = Math.min(2, window.devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; }
+fit(); addEventListener("resize", () => { if (Math.min(2, window.devicePixelRatio || 1) !== DPR) fit(); });
+const C = {};
+function readTokens() { const s = getComputedStyle(document.documentElement); ["paper", "panel", "ink", "muted", "line", "li", "li-soft", "e", "host", "host-soft", "go", "n20", "n40", "n60"].forEach(k => C[k] = s.getPropertyValue("--" + k).trim()); }
+readTokens();
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readTokens); } catch (e) {}
+new MutationObserver(readTokens).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+const FD = (s, w = 700) => `${w} ${s}px "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif`;
+const FB = (s, w = 400) => `${w} ${s}px "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif`;
+const FM = (s, w = 400) => `${w} ${s}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
+function txt(s, x, y, font, color, align = "left", base = "alphabetic") { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(s, x, y); }
+function dot(x, y, r, color) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); }
+function ring(x, y, r, color, lw = 1) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke(); }
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function line(x1, y1, x2, y2, color, lw = 1, dash) { ctx.beginPath(); ctx.setLineDash(dash || []); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke(); ctx.setLineDash([]); }
+function arrow(x1, y1, x2, y2, color, lw = 2, head = 8) { line(x1, y1, x2, y2, color, lw); const a = Math.atan2(y2 - y1, x2 - x1); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - head * Math.cos(a - 0.45), y2 - head * Math.sin(a - 0.45)); ctx.lineTo(x2 - head * Math.cos(a + 0.45), y2 - head * Math.sin(a + 0.45)); ctx.closePath(); ctx.fillStyle = color; ctx.fill(); }
+function pill(s, x, y, font, bg, fg, align = "center") { ctx.font = font; const w = ctx.measureText(s).width + 20, h = 26; const x0 = align === "center" ? x - w / 2 : align === "right" ? x - w : x; rr(x0, y - h / 2, w, h, 13); ctx.fillStyle = bg; ctx.fill(); txt(s, x0 + w / 2, y + 1, font, fg, "center", "middle"); }
+function ion(x, y, r = 8) { dot(x, y, r, C.li); if (r >= 6) { line(x - r * 0.45, y, x + r * 0.45, y, "#fff", 1.6); line(x, y - r * 0.45, x, y + r * 0.45, "#fff", 1.6); } }
+function vtext(s, x, y, font, color) { ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2); txt(s, 0, 0, font, color, "center", "middle"); ctx.restore(); }
+const nf = (v, d = 2) => (v < 0 && +Math.abs(v).toFixed(d) !== 0 ? "−" : "") + Math.abs(v).toFixed(d).replace(".", ",");
+const pct = v => Math.round(v * 100) + " %";
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+const seed = () => (Math.random() * 2147483647) | 0;
+const NYS = [20, 40, 60], LX = -0.19, LE = 0.2;
+const col = k => [C.n20, C.n40, C.n60][k];
+
+// ============================================================ kMC engine (same algorithm as the paper's code)
+const KT_V = 0.025693, MU_CUT = 0.15 / KT_V;
+function rng(sd) { let a = sd >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+class Lattice {
+  constructor(o) {
+    this.nx = o.nx; this.ny = o.ny; this.nz = o.nz; this.logXi = o.logXi; this.logEll = o.logEll; this.bins = o.bins || 200;
+    const nx = this.nx, ny = this.ny, nz = this.nz, N = nx * ny * nz;
+    this.N = N; this.S = nx * nz; this.rand = rng(o.seed || 1);
+    this.occ = new Uint8Array(N); this.list = new Int32Array(N); this.pos = new Int32Array(N).fill(-1); this.n = 0;
+    this.nbr = new Int32Array(N * 6);
+    const id = (yy, xx, zz) => yy + ny * (xx + nx * zz);
+    for (let i = 0; i < N; i++) {
+      const y = i % ny, r = (i / ny) | 0, x = r % nx, z = (r / nx) | 0;
+      this.nbr[i * 6] = y + 1 < ny ? id(y + 1, x, z) : -1; this.nbr[i * 6 + 1] = y > 0 ? id(y - 1, x, z) : -1;
+      this.nbr[i * 6 + 2] = id(y, (x + 1) % nx, z); this.nbr[i * 6 + 3] = id(y, (x + nx - 1) % nx, z);
+      this.nbr[i * 6 + 4] = id(y, x, (z + 1) % nz); this.nbr[i * 6 + 5] = id(y, x, (z + nz - 1) % nz);
+    }
+    this.layer = new Int32Array(ny);
+    this.Ghop = ny * ny / Math.pow(10, this.logEll); this.k = Math.pow(10, this.logXi) * Math.sqrt(this.Ghop); this.I = N;
+    this.A = this.S; this.B = 0;
+    this.t = 0; this.mu = 0; this.y = 1; this.dirty = true; this.done = null; this.events = 0;
+    this.trace = []; this.binW = 1 / this.bins; this.binEnd = this.binW; this.bMu = 0; this.bT = 0;
+  }
+  set(i, v) {
+    if (v) { this.occ[i] = 1; this.pos[i] = this.n; this.list[this.n++] = i; }
+    else { this.occ[i] = 0; const p = this.pos[i], l = this.list[--this.n]; this.list[p] = l; this.pos[l] = p; this.pos[i] = -1; }
+    const y = i % this.ny; this.layer[y] += v ? 1 : -1;
+    if (y === 0) { if (v) { this.A--; this.B++; } else { this.A++; this.B--; } this.dirty = true; }
+  }
+  pickSurf(empty) {
+    const target = (this.rand() * (empty ? this.A : this.B)) | 0; let c = 0;
+    for (let s = 0; s < this.S; s++) { const i = this.ny * s; if (!!this.occ[i] !== empty) { if (c === target) return i; c++; } }
+    return -1;
+  }
+  step() {
+    if (this.done) return;
+    if (this.dirty) {
+      this.dirty = false;
+      if (this.A <= 0) { this.finish("lleno"); return; }
+      const k = this.k, I = this.I;
+      this.y = (I + Math.sqrt(I * I + 4 * k * k * this.A * this.B)) / (2 * k * this.A); this.mu = 2 * Math.log(this.y);
+    }
+    const Rin = this.k * this.y * this.A, Rout = this.k * this.B / this.y, Rh = this.Ghop * 6 * this.n, R = Rin + Rout + Rh;
+    this.advance(-Math.log(1 - this.rand()) / R); if (this.done) return;
+    this.events++;
+    const r = this.rand() * R;
+    if (r < Rin) this.set(this.pickSurf(true), 1);
+    else if (r < Rin + Rout) this.set(this.pickSurf(false), 0);
+    else {
+      const i = this.list[(this.rand() * this.n) | 0], j = this.nbr[i * 6 + ((this.rand() * 6) | 0)];
+      if (j < 0 || this.occ[j]) return;
+      this.set(i, 0); this.set(j, 1);
+    }
+  }
+  advance(dt) {
+    while (this.t + dt >= this.binEnd) {
+      const part = this.binEnd - this.t; this.bMu += this.mu * part; this.bT += part; dt -= part; this.t = this.binEnd;
+      const m = this.bMu / this.bT; this.trace.push([this.n / this.N, -m * KT_V]); this.bMu = 0; this.bT = 0; this.binEnd += this.binW;
+      if (m >= MU_CUT) { this.finish("corte"); return; }
+      if (this.t > 1.2) { this.finish("tiempo"); return; }
+    }
+    this.bMu += this.mu * dt; this.bT += dt; this.t += dt;
+  }
+  finish(why) { this.done = why; this.socFinal = this.n / this.N; }
+  get soc() { return this.n / this.N; }
+}
+function runBudget(s, simDt, ms) {
+  const tEnd = s.t + simDt, t0 = performance.now(); let c = 0;
+  while (!s.done && s.t < tEnd) { s.step(); if ((++c & 1023) === 0 && performance.now() - t0 > ms) break; }
+}
+
+// ============================================================ continuum: galpynostatic curve + Fick profile
+const CONT = [[0.01016, -0.04374], [0.02018, -0.04786], [0.03019, -0.05115], [0.0402, -0.05402], [0.05021, -0.05664], [0.06021, -0.05909], [0.07022, -0.06142], [0.08022, -0.06367], [0.09022, -0.06585], [0.10023, -0.06799], [0.11023, -0.0701], [0.12023, -0.07218], [0.13023, -0.07426], [0.14023, -0.07633], [0.15023, -0.0784], [0.16023, -0.08047], [0.17023, -0.08257], [0.18023, -0.08468], [0.19023, -0.08682], [0.20023, -0.08899], [0.21023, -0.0912], [0.22023, -0.09346], [0.23023, -0.09576], [0.24023, -0.09812], [0.25023, -0.10054], [0.26023, -0.10304], [0.27023, -0.10562], [0.28023, -0.10829], [0.29023, -0.11107], [0.30024, -0.11396], [0.31024, -0.11698], [0.32024, -0.12015], [0.33024, -0.12349], [0.34024, -0.12703], [0.35024, -0.13079], [0.36024, -0.13482], [0.37024, -0.13915], [0.38024, -0.14384], [0.39024, -0.14897], [0.39213, -0.15]];
+function phiCont(s) { if (s < CONT[0][0] || s > CONT[CONT.length - 1][0]) return null; for (let k = 1; k < CONT.length; k++) if (s <= CONT[k][0]) { const [a, pa] = CONT[k - 1], [b, pb] = CONT[k]; return pa + (pb - pa) * (s - a) / (b - a); } return null; }
+function errOf(tr) { let n = 0, d = 0; for (const [s, p] of tr) { const c = phiCont(s); if (c == null) continue; n += Math.abs(p - c); d += Math.abs(c); } return d ? 100 * n / d : null; }
+// concentration profile inside the slab: Fick with constant inward flux (galvanostatic), zero flux at the wall
+const SNAP = [], SNAP_DT = 0.0025, PM = 241;
+(() => {
+  const ell = Math.pow(10, LE), D = 1 / ell, dx = 1 / (PM - 1), dt = 0.4 * dx * dx / D, a = D * dt / (dx * dx);
+  let x = new Float64Array(PM), y = new Float64Array(PM), t = 0, next = 0;
+  while (t < 0.45) {
+    if (t >= next) { SNAP.push(Float64Array.from(x)); next += SNAP_DT; }
+    for (let i = 0; i < PM; i++) { const l = i === 0 ? x[1] + 2 * dx * ell : x[i - 1], r = i === PM - 1 ? x[PM - 2] : x[i + 1]; y[i] = x[i] + a * (l - 2 * x[i] + r); }
+    [x, y] = [y, x]; t += dt;
+  }
+})();
+const profAt = t => SNAP[clamp(Math.round(t / SNAP_DT), 0, SNAP.length - 1)];
+function layerAvg(p, ny, k) { const a = k / ny * (PM - 1), b = (k + 1) / ny * (PM - 1); let s = 0, n = 0; for (let i = Math.ceil(a); i <= Math.floor(b); i++) { s += p[i]; n++; } return n ? s / n : p[Math.round(a)]; }
+
+// ============================================================ map (continuum, g = 0)
+const MAP0 = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006100000000000000000000000000000000000000000000000000000000000000C=61000000000000000000000000000000000000000000000000000000000000NIC=610000000000000000000000000000000000000000000000000000000000VRNIC=6100000000000000000000000000000000000000000000000000000000]ZVRNIC=61000000000000000000000000000000000000000000000000000000c`]ZVRNIC=610000000000000000000000000000000000000000000000000000gec`]ZVRNIC=6100000000000000000000000000000000000000000000000000kigec`]ZVRNIC=61000000000000000000000000000000000000000000000000nlkigec`]ZVRNIC=610000000000000000000000000000000000000000000000ponlkigec`]ZVRNIC=6100000000000000000000000000000000000000000000rqponlkigec`]ZVRNIC=61000000000000000000000000000000000000000000tsrqponlkigec`]ZVRNIC=610000000000000000000000000000000000000000uttsrqponlkigec`]ZVRNHC<5100000000000000000000000000000000000000vuuttsrqponlkigec`]ZVRMHC<51000000000000000000000000000000000000wvvuuttsrqponlkigec`]ZVRMHB<510000000000000000000000000000000000wwwvvuuttsrqponlkigec`]ZVRMHB;4100000000000000000000000000000000xwwwwvvuuttsrqponlkigec`]YVQMGA;40000000000000000000000000000000xxxwwwwvvuuttsrqponlkigeb`]YUQLF@9300000000000000000000000000000xxxxxwwwwvvuuttsrqponlkigeb_\\YUPKE?82000000000000000000000000000yyxxxxxwwwwvvuutssrqponljigdb_\\XTOJC=610000000000000000000000000yyyyxxxxxwwwwvvuutssrqpomljhfda^[WRMGA:4100000000000000000000000yyyyyyxxxxxwwwvvvuutssrqpnmljhfc`]YUPJD=621000000000000000000000yyyyyyyyxxxxxwwwvvvuutsrrqonmkigeb_[WRLF?84200000000000000000000yyyyyyyyyyxxxxxwwwvvvuttsrqponljhfc`\\XSMG@:531000000000000000000yyyyyyyyyyyyxxxxxwwwvvuuttsrqpnmkigda]YTNG@:63210000000000000000yyyyyyyyyyyyyyxxxxxwwwvvuutsrqpomljgda]YSMF@:7421000000000000000zzyyyyyyyyyyyyyyxxxxwwwvvvuttsrqonljgda]XRKE?:743110000000000000zzzzyyyyyyyyyyyyyxxxxxwwwvvuutsrqonljgd`[VPIB=964321000000000000zzzzzzyyyyyyyyyyyyyxxxxxwwvvuutsrqonkifb^YSLF@<86432110000000000zzzzzzzzyyyyyyyyyyyyxxxxxwwwvuutsrqomkhe`\\VOIC>:7543211000000000zzzzzzzzzzyyyyyyyyyyyyxxxxwwwvuutsrpnlifb^XRKE@<9754321100000000zzzzzzzzzzzyyyyyyyyyyyyxxxxwwvvutsrqomkhd_ZTMGA=:864322111000000zzzzzzzzzzzzzyyyyyyyyyyyxxxxwwvvutsrpnliea[UOHC>;865432211100000zzzzzzzzzzzzzzyyyyyyyyyyyxxxxwwvutsrqoljfb]WPJD?<976432211110000zzzzzzzzzzzzzzzzyyyyyyyyyyxxxwwvvutsqomjgc^XQKE@=:86543221110000zzzzzzzzzzzzzzzzzyyyyyyyyyxxxxwwvutsrpnkgc^YRKFA=:86543221111000zzzzzzzzzzzzzzzzzzyyyyyyyyyxxxwwvutsrpnkhd_YSLFA>;87543322111100zzzzzzzzzzzzzzzzzzzyyyyyyyyxxxwwvvutrpnlhd`ZSMGB>;97643322111100zzzzzzzzzzzzzzzzzzzyyyyyyyyyxxxwvvutrqolie`ZTMGB>;97654322111110zzzzzzzzzzzzzzzzzzzzyyyyyyyyxxxwwvutsqolie`[TNGB?<97654322111110zzzzzzzzzzzzzzzzzzzzyyyyyyyyxxxwwvutsqoliea[TNHC?<98654322211110zzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwwvutsqomifa[UNHC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwwvutsqomjfa[UNHC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzyyyyyyyyxxwwvutsqomjfa[UNHC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzyyyyyyyyxxwwvutsqomjfa\\UOHC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzyyyyyyyyxxwwvutsqomjfa\\UOIC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxwwvutsqomjfa\\UOIC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxwwvutsqomjfa\\UOIC?<:8654332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvutsrpmjfa\\UOID?<:8654332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvutsrpmjfa\\VOID@<:8754332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvutsrpmjfa\\VOID@<:8754332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvutsrpmjfb\\VOID@<:8754332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvutsrpmjfb\\VOID@<:8754332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvvtsrpmjfb\\VOID@<:8754332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvvtsrpmjfb\\VOID@<:8754332211111zzzzzzzzzzzzzzzzzzzzzzyyyyyyyxxxwvvtsrpmjfb\\VOID@=:8754332211111";
+const STOPS = [[0, [23, 32, 46]], [0.2, [47, 58, 115]], [0.4, [122, 47, 114]], [0.6, [201, 48, 74]], [0.8, [238, 138, 44]], [1, [248, 222, 133]]];
+function cmap(v) { v = clamp(v, 0, 1); for (let k = 1; k < STOPS.length; k++) if (v <= STOPS[k][0]) { const [a, ca] = STOPS[k - 1], [b, cb] = STOPS[k], f = (v - a) / (b - a); return ca.map((c, i) => Math.round(c + (cb[i] - c) * f)); } return STOPS[5][1]; }
+let mapC = null;
+function mapCanvas() {
+  if (mapC) return mapC;
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), im = x.createImageData(64, 64);
+  for (let r = 0; r < 64; r++) for (let q = 0; q < 64; q++) { const [R, G, B] = cmap((MAP0.charCodeAt(r * 64 + q) - 48) / 74), o = ((63 - r) * 64 + q) * 4; im.data[o] = R; im.data[o + 1] = G; im.data[o + 2] = B; im.data[o + 3] = 255; }
+  x.putImageData(im, 0, 0); return mapC = c;
+}
+const mX = (r, le) => r.x + (le + 4) / 6 * r.w, mY = (r, lx) => r.y + (2 - lx) / 6 * r.h;
+
+// ============================================================ the three boxes, replicated
+const RMAX = 32;
+const boxes = NYS.map(ny => ({ ny, s: null, traces: [], sum: [], cnt: [], avg: [], err: null }));
+let simsOn = false;
+function newRun(b) { b.s = new Lattice({ nx: 12, ny: b.ny, nz: 12, logXi: LX, logEll: LE, seed: seed(), bins: 200 }); }
+function finishRun(b) {
+  const tr = b.s.trace; b.traces.push(tr);
+  tr.forEach(([s, p], k) => { b.sum[k] = b.sum[k] || [0, 0]; b.sum[k][0] += s; b.sum[k][1] += p; b.cnt[k] = (b.cnt[k] || 0) + 1; });
+  const R = b.traces.length; b.avg = [];
+  for (let k = 0; k < b.sum.length; k++) { if (b.cnt[k] < R / 2) break; b.avg.push([b.sum[k][0] / b.cnt[k], b.sum[k][1] / b.cnt[k]]); }
+  b.err = errOf(b.avg);
+}
+function stepSims(dt, paced) {
+  if (!simsOn) { simsOn = true; boxes.forEach(newRun); }
+  const live = boxes.filter(b => b.traces.length < RMAX);
+  for (const b of boxes) {
+    if (b.traces.length >= RMAX) continue;
+    const ms = paced ? [2, 4, 8][NYS.indexOf(b.ny)] : 13 * (b.ny * b.ny) / live.reduce((a, q) => a + q.ny * q.ny, 0);
+    runBudget(b.s, paced ? dt / 9 : Infinity, ms);
+    if (b.s.done) { finishRun(b); if (b.traces.length < RMAX) newRun(b); }
+  }
+}
+
+// ============================================================ scenes per step
+let tb = 0;
+function box3d(x0, y0, depth, side, k, T, glow) {
+  const ox = -side * 0.42, oy = -side * 0.42;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + depth, y0); ctx.lineTo(x0 + depth + ox, y0 + oy); ctx.lineTo(x0 + ox, y0 + oy); ctx.closePath();
+  ctx.fillStyle = C["host-soft"]; ctx.fill(); ctx.strokeStyle = C.host; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + ox, y0 + oy); ctx.lineTo(x0 + ox, y0 + oy + side); ctx.lineTo(x0, y0 + side); ctx.closePath();
+  ctx.save(); ctx.globalAlpha = glow ? 0.35 + 0.12 * Math.sin(T * 3) : 0.25; ctx.fillStyle = C.e; ctx.fill(); ctx.restore(); ctx.strokeStyle = C.host; ctx.stroke();
+  rr(x0, y0, depth, side, 2); ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = C.host; ctx.lineWidth = 1.5; ctx.stroke();
+  const ny = NYS[k], cw = depth / ny;
+  for (let q = 0; q < ny; q++) for (let r = 0; r < 6; r++) {
+    const x = x0 + (q + 0.5) * cw, y = y0 + (r + 0.5) * side / 6;
+    const fill = clamp(1.4 - q / ny * 3 + 0.25 * Math.sin(T * 0.8 + r * 1.7 + q), 0, 1);
+    dot(x, y, 1.6, fill > 0.55 ? C.li : C.host);
+  }
+}
+const SCENES = [
+  // 0: the three boxes
+  (dt, T) => {
+    NYS.forEach((ny, k) => {
+      const y0 = 92 + k * 132, x0 = 236, depth = ny * 6.5, side = 66;
+      box3d(x0, y0, depth, side, k, T, true);
+      txt("60 × " + ny + " × 60", 40, y0 + 22, FD(19, 700), col(k), "left", "middle");
+      txt(ny + " capas de profundidad", 40, y0 + 46, FB(12), C.muted, "left", "middle");
+      arrow(x0 - 30, y0 + side / 2, x0 - 4, y0 + side / 2, C.li, 2.5, 8);
+    });
+    txt("entrada (60 × 60 lugares, igual en las tres)", 236 - 30, 46, FB(13, 700), C.e, "left", "middle");
+    txt("profundidad →", 236 + 400, 46, FB(13, 700), C.muted, "right", "middle");
+  },
+  // 1: where on the map
+  (dt, T) => {
+    const r = { x: 112, y: 28, w: 380, h: 380 };
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(mapCanvas(), r.x, r.y, r.w, r.h); ctx.restore();
+    for (let t = -4; t <= 2; t++) { txt(nf(t, 0), mX(r, t), r.y + r.h + 14, FM(10), C.muted, "center", "middle"); txt(nf(t, 0), r.x - 7, mY(r, t), FM(10), C.muted, "right", "middle"); }
+    txt("log ℓ", r.x + r.w / 2, r.y + r.h + 30, FB(12, 700), C.muted, "center", "middle"); vtext("log Ξ", r.x - 32, r.y + r.h / 2, FB(12, 700), C.muted);
+    line(mX(r, 0.3), mY(r, 2), mX(r, 0.3), mY(r, -1), "#fff", 2, [6, 5]);
+    const x = mX(r, LE), y = mY(r, LX);
+    ring(x, y, 12 + 4 * Math.sin(T * 4), "#fff", 2.5); dot(x, y, 6, C.li);
+    pill("punto de la Fig. 10", x - 14, y - 30, FB(13, 700), "rgba(10,14,20,.82)", "#fff", "right");
+    const lx = 520;
+    txt("log Ξ = −0,19", lx, 90, FM(14, 500), C.ink); txt("log ℓ = 0,2", lx, 114, FM(14, 500), C.ink);
+    txt("Zona donde manda", lx, 164, FB(14, 700), C.ink); txt("la difusión.", lx, 184, FB(14, 700), C.ink);
+    txt("El modelo continuo", lx, 234, FB(13), C.muted); txt("corta en:", lx, 254, FB(13), C.muted);
+    txt("39 %", lx, 296, FD(34, 800), C.li);
+  },
+  // 2: same particle, more slices
+  (dt, T) => {
+    const p = profAt(0.3), x0 = 150, w = 520, h = 96;
+    NYS.forEach((ny, k) => {
+      const y0 = 50 + k * 136, grow = ease(tb * 1.2 - k * 0.35);
+      line(x0, y0 + h, x0 + w, y0 + h, C.muted, 1);
+      for (let q = 0; q < ny; q++) { const v = layerAvg(p, ny, q) * grow, bw = w / ny; ctx.fillStyle = col(k); ctx.globalAlpha = 0.85; ctx.fillRect(x0 + q * bw + 0.5, y0 + h * (1 - v), Math.max(1, bw - 1), h * v); ctx.globalAlpha = 1; }
+      ctx.beginPath(); for (let i = 0; i < PM; i++) { const x = x0 + i / (PM - 1) * w, y = y0 + h * (1 - p[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke();
+      txt(ny + " capas", 30, y0 + h / 2 - 8, FD(18, 700), col(k), "left", "middle");
+      txt("cada una: 1/" + ny + " de d", 30, y0 + h / 2 + 14, FB(12), C.muted, "left", "middle");
+    });
+    txt("entrada", x0, 462, FB(12, 700), C.e, "left", "middle"); txt("fondo", x0 + w, 462, FB(12, 700), C.muted, "right", "middle");
+    txt("línea: litio en cada punto (continuo) · barras: litio en cada capa", x0 + w / 2, 30, FB(12), C.muted, "center", "middle");
+  },
+  // 3: the first layer
+  (dt, T) => {
+    const p = profAt(0.3), r = { x: 110, y: 50, w: 380, h: 330 }, fx = 0.12, ymin = 0.55;
+    const X = f => r.x + f / fx * r.w, Y = v => r.y + r.h * (1 - (v - ymin) / (1 - ymin));
+    for (const v of [0.6, 0.7, 0.8, 0.9, 1]) { line(r.x, Y(v), r.x + r.w, Y(v), C.line, 1); txt(pct(v), r.x - 8, Y(v), FM(10), C.muted, "right", "middle"); }
+    vtext("qué tan lleno", r.x - 50, r.y + r.h / 2, FB(12, 700), C.muted);
+    txt("entrada", r.x, r.y + r.h + 16, FB(12, 700), C.e, "left", "middle"); txt("hacia adentro →", r.x + r.w, r.y + r.h + 16, FB(12), C.muted, "right", "middle");
+    const show = Math.floor(tb * 0.9);
+    NYS.forEach((ny, k) => {
+      if (k > show) return;
+      const v = layerAvg(p, ny, 0), x1 = X(Math.min(fx, 1 / ny));
+      ctx.save(); ctx.globalAlpha = 0.28; ctx.fillStyle = col(k); ctx.fillRect(r.x, Y(v), x1 - r.x, r.y + r.h - Y(v)); ctx.restore();
+      line(r.x, Y(v), x1, Y(v), col(k), 3);
+      txt("1.ª capa con " + ny + ": " + pct(v), 520, 200 + k * 34, FB(14, 700), col(k), "left", "middle");
+    });
+    ctx.beginPath(); for (let i = 0; i <= Math.round(fx * (PM - 1)); i++) { const x = X(i / (PM - 1)), y = Y(p[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5; ctx.stroke();
+    dot(X(0), Y(p[0]), 6, C.ink);
+    txt("borde (continuo): " + pct(p[0]), 520, 150, FB(14, 700), C.ink, "left", "middle");
+    txt("El voltaje mira la entrada.", 520, 330, FB(13), C.muted); txt("Capa gruesa: la entrada", 520, 350, FB(13), C.muted); txt("parece más vacía.", 520, 370, FB(13), C.muted);
+  },
+  // 4 and 5: live simulations
+  (dt, T, b) => liveScene(dt, T, false),
+  (dt, T, b) => liveScene(dt, T, true),
+  // 6: results
+  (dt, T) => {
+    stepSims(dt, false);
+    const r = { x: 110, y: 70, w: 470, h: 300 }, yr = 8, u = ease(tb / 1.2), Y = v => r.y + r.h * (1 - v / yr);
+    for (const v of [0, 2, 4, 6, 8]) { line(r.x, Y(v), r.x + r.w, Y(v), C.line, 1); txt(v + " %", r.x - 8, Y(v), FM(10), C.muted, "right", "middle"); }
+    vtext("error contra el continuo", r.x - 48, r.y + r.h / 2, FB(12, 700), C.muted);
+    const paper = [6.35, 2.84, 1.71];
+    NYS.forEach((ny, k) => {
+      const gx = r.x + 40 + k * 150;
+      const bar = (x, v, c, lab) => { const y = Y(v * u); rr(x, y, 44, r.y + r.h - y, 4); ctx.fillStyle = c; ctx.fill(); txt(lab, x + 22, y - 10, FM(11, 500), C.ink, "center", "middle"); };
+      bar(gx, paper[k], C.host, nf(paper[k], 2));
+      const e = boxes[k].err; if (e != null) bar(gx + 50, e, col(k), nf(e, 2));
+      txt(ny + " capas", gx + 47, r.y + r.h + 18, FB(13, 700), C.ink, "center", "middle");
+      txt(boxes[k].traces.length + " corridas acá", gx + 47, r.y + r.h + 36, FB(11), C.muted, "center", "middle");
+    });
+    dot(r.x + 6, 38, 6, C.host); txt("Maxi: 60 × Ny × 60, 64 corridas", r.x + 18, 38, FB(12, 700), C.ink, "left", "middle");
+    dot(r.x + 270, 38, 6, C.li); txt("tu navegador: 12 × Ny × 12", r.x + 282, 38, FB(12, 700), C.ink, "left", "middle");
+  }
+];
+function liveScene(dt, T, fast) {
+  stepSims(dt, !fast);
+  const x0 = 54, w = 380;
+  boxes.forEach((b, k) => {
+    const s = b.s, y0 = 34 + k * 146, ny = b.ny, cw = w / ny;
+    txt("60 × " + ny + " × 60  →  acá 12 × " + ny + " × 12", x0, y0, FB(12, 700), col(k), "left", "middle");
+    txt("corrida " + Math.min(RMAX, b.traces.length + 1) + " · SoC " + pct(s.soc), x0 + w, y0, FM(10), C.muted, "right", "middle");
+    // slice: 5 of the 12 rows, z = 0
+    const sy = y0 + 12, rh = 8;
+    ctx.save(); ctx.globalAlpha = 0.55; ctx.fillStyle = C.e; ctx.fillRect(x0 - 5, sy, 3, 5 * rh); ctx.restore();
+    for (let r = 0; r < 5; r++) for (let q = 0; q < ny; q++) if (s.occ[q + ny * r]) dot(x0 + (q + 0.5) * cw, sy + (r + 0.5) * rh, Math.min(3.2, cw * 0.42), C.li);
+    // profile: occupancy per layer vs continuum at the same moment
+    const py = sy + 5 * rh + 8, ph = 62, p = profAt(s.t);
+    line(x0, py + ph, x0 + w, py + ph, C.muted, 1);
+    for (let q = 0; q < ny; q++) { const v = s.layer[q] / 144; ctx.fillStyle = col(k); ctx.globalAlpha = 0.8; ctx.fillRect(x0 + q * cw + 0.5, py + ph * (1 - v), Math.max(1, cw - 1), ph * v); ctx.globalAlpha = 1; }
+    ctx.beginPath(); for (let i = 0; i < PM; i++) { const x = x0 + i / (PM - 1) * w, y = py + ph * (1 - p[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6; ctx.stroke();
+  });
+  txt("barras: litio por capa (kMC) · línea: continuo", x0, 470, FB(11), C.muted, "left", "middle");
+  // voltage chart
+  const r = { x: 518, y: 40, w: 184, h: 300 }, xr = [0, 0.45], yr = [-0.16, -0.03];
+  const PX = v => r.x + (v - xr[0]) / (xr[1] - xr[0]) * r.w, PY = v => r.y + r.h * (1 - (v - yr[0]) / (yr[1] - yr[0]));
+  for (const v of [-0.15, -0.12, -0.09, -0.06, -0.03]) { line(r.x, PY(v), r.x + r.w, PY(v), C.line, 1); txt(nf(v, 2), r.x - 5, PY(v), FM(9), C.muted, "right", "middle"); }
+  for (const v of [0, 0.2, 0.4]) txt(pct(v), PX(v), r.y + r.h + 12, FM(9), C.muted, "center", "middle");
+  txt("Voltaje [V]", r.x - 30, r.y - 14, FB(11, 700), C.muted, "left", "middle"); txt("SoC", r.x + r.w / 2, r.y + r.h + 28, FB(11, 700), C.muted, "center", "middle");
+  const plot = (pts, c, lw, dash) => { ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip(); ctx.beginPath(); ctx.setLineDash(dash || []); pts.forEach((q, i) => { const x = PX(q[0]), y = PY(q[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.stroke(); ctx.restore(); };
+  boxes.forEach((b, k) => plot(fast ? b.avg : b.s.trace, col(k), fast ? 2.4 : 1.6));
+  plot(CONT, C.ink, 2, [5, 4]);
+  txt("continuo", PX(0.02), PY(-0.04), FB(10, 700), C.ink, "left", "middle");
+  if (fast) boxes.forEach((b, k) => {
+    const y = 392 + k * 24; dot(r.x - 22, y, 5, col(k));
+    txt(b.ny + " capas: " + (b.err != null ? nf(b.err, 2) + " %" : "…") + "  (" + b.traces.length + ")", r.x - 12, y, FB(12, 700), C.ink, "left", "middle");
+  });
+}
+
+// ============================================================ steps
+const STEPS = [
+  { h: "Qué midió Maxi", t: "En la Fig. 10 del paper, Maxi corrió la misma simulación kMC con tres cajas: <strong>60 × 20 × 60</strong>, <strong>60 × 40 × 60</strong> y <strong>60 × 60 × 60</strong>. La entrada es igual en las tres. Lo que cambia es la <strong>profundidad</strong>: cuántos lugares hay desde la entrada hasta el fondo.", cap: "Las tres cajas. La cara de la izquierda es la entrada; los iones avanzan hacia la derecha." },
+  { h: "En qué punto", t: "Usó el punto log Ξ = −0,19 y log ℓ = 0,2 del mapa, en la zona donde <strong>manda la difusión</strong>. Ahí los iones no alcanzan a llegar al fondo y la carga corta con la batería llena al 40 %, más o menos. Es justo donde la profundidad importa.", cap: "Mapa del modelo continuo (g = 0). La línea punteada es el borde de la zona de difusión." },
+  { h: "Misma partícula, más cortes", t: "Al agrandar la caja, Maxi ajusta la corriente y la puerta para seguir en el mismo punto del mapa. Así, las tres cajas representan <strong>la misma partícula</strong>: la de 20 la corta en 20 capas y la de 60 en 60 capas más finitas. Las barras muestran cuánto litio hay en cada capa a mitad de la carga.", cap: "Perfil de litio a mitad de la carga (modelo continuo), visto con 20, 40 y 60 capas." },
+  { h: "Por qué importa", t: "El voltaje depende de qué tan llena está la <strong>primera capa</strong>, la de la entrada. En el continuo cuenta el valor justo en el borde. En el kMC, la primera capa promedia una franja: si es gruesa, mezcla zonas menos llenas y la entrada parece más vacía de lo que es. Esta explicación es nuestra: el paper muestra el efecto sin decir por qué.", cap: "Zoom a la entrada: cuánto litio ve la primera capa según cuántas capas tenga la caja." },
+  { h: "Las simulaciones, en vivo", t: "Acá corren las tres cajas en tu navegador, ion por ion. Son más angostas que las de Maxi (<strong>12 × Ny × 12</strong>) para que entren en una compu, pero tienen la misma profundidad. Arriba de cada una ves una rebanada; abajo, el litio por capa contra la línea del continuo. A la derecha, el voltaje.", cap: "Tres simulaciones kMC reales corriendo a la vez. La línea punteada del voltaje es el modelo continuo." },
+  { h: "Promediar muchas corridas", t: "Una sola corrida tiembla. Maxi repitió cada caja <strong>64 veces</strong> y promedió. Acá se repiten hasta 32 veces, a toda velocidad: mirá cómo se acomodan las curvas promedio y cómo baja el error de cada caja.", cap: "Curvas promedio de todas las corridas terminadas. Entre paréntesis, cuántas van." },
+  { h: "El resultado", t: "El error baja con la profundidad. Maxi midió <strong>6,35 %</strong> con 20 capas, <strong>2,84 %</strong> con 40 y <strong>1,71 %</strong> con 60. Para la tesis importa porque nuestras cajas son de 40 × 20 × 40, o sea 20 de profundidad: en la zona de difusión, el voltaje de nuestro kMC puede estar corrido así.", cap: "Error de la ec. 39: barras grises, Maxi; barras de color, lo medido en este navegador." }
+];
+
+// ============================================================ navigation + narration
+const $ = id => document.getElementById(id);
+const elBeats = $("beats");
+STEPS.forEach(s => { const li = document.createElement("li"); li.className = "beat"; li.innerHTML = '<span class="h">' + s.h + "</span>" + s.t; elBeats.appendChild(li); });
+let bi = 0;
+function render() {
+  [...elBeats.children].forEach((li, k) => { li.hidden = k > bi; li.classList.toggle("now", k === bi); });
+  $("cap").textContent = STEPS[bi].cap;
+  $("bar").style.width = ((bi + 1) / STEPS.length * 100) + "%";
+  $("count").textContent = "Paso " + (bi + 1) + " de " + STEPS.length;
+  $("prev").disabled = bi === 0;
+  const nl = bi === STEPS.length - 1 ? "Volver al inicio ↺" : "Siguiente →";
+  $("next").innerHTML = '<span class="lbl">' + nl.slice(0, -2) + " </span>" + nl.slice(-1);
+  $("next").setAttribute("aria-label", nl.slice(0, -2));
+}
+function go(b) {
+  bi = b; tb = 0; render(); speak();
+  const li = elBeats.children[bi]; if (li) { const rc = li.getBoundingClientRect(); if (rc.bottom > innerHeight - 70) li.scrollIntoView({ block: "center", behavior: "smooth" }); }
+}
+const next = () => go(bi < STEPS.length - 1 ? bi + 1 : 0), prev = () => { if (bi > 0) go(bi - 1); };
+$("next").addEventListener("click", next); $("prev").addEventListener("click", prev);
+addEventListener("keydown", e => { if (e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next(); } else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev(); } });
+
+const synth = window.speechSynthesis;
+let narr = false, ntok = 0, voice = null;
+function pickVoice() {
+  if (!synth) return; let best = null, bs = -1;
+  for (const v of synth.getVoices()) {
+    const l = v.lang.replace("_", "-").toLowerCase(); if (!l.startsWith("es")) continue;
+    let s = /natural|neural|online/i.test(v.name) ? 4 : /google/i.test(v.name) ? 2 : 0;
+    s += l === "es-ar" ? 3 : /es-(419|us|mx|co|cl|uy)/.test(l) ? 2 : l === "es-es" ? 1 : 0;
+    if (s > bs) { bs = s; best = v; }
+  }
+  voice = best;
+}
+const SAY = [[/(\d+) × (\d+) × (\d+)/g, "$1 por $2 por $3"], [/Ny/g, "ene i"], [/kMC/g, "ka eme ce"], [/Ξ/g, "xi"], [/ℓ/g, "ele"], [/−/g, "menos "], [/(\d),(\d+) %/g, "$1 coma $2 por ciento"], [/Fig\. /g, "figura "]];
+function spoken() { const li = elBeats.children[bi]; if (!li) return ""; let s = li.textContent.replace(/\s+/g, " ").trim(); s = s.replace(STEPS[bi].h, STEPS[bi].h + ". "); for (const [a, b] of SAY) s = s.replace(a, b); return s; }
+function speak() {
+  if (!narr || !synth) return; synth.cancel(); const tok = ++ntok; if (!voice) pickVoice();
+  const parts = (spoken().match(/[^.!?:]+[.!?:]?/g) || []).map(p => p.trim()).filter(p => p.length > 1);
+  parts.forEach((p, k) => {
+    const u = new SpeechSynthesisUtterance(p); u.lang = voice ? voice.lang : "es-AR"; if (voice) u.voice = voice;
+    if (k === parts.length - 1) u.onend = () => { if (tok !== ntok || !narr) return; setTimeout(() => { if (tok !== ntok || !narr) return; if (bi === STEPS.length - 1) setNarr(false); else next(); }, bi >= 4 ? 4000 : 1500); };
+    synth.speak(u);
+  });
+}
+function setNarr(on) {
+  narr = on; const b = $("narr"); b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.innerHTML = on ? '❚❚<span class="lbl"> Pausar</span>' : '▶<span class="lbl"> Narrar</span>';
+  b.setAttribute("aria-label", on ? "Pausar la narración" : "Narrar con voz");
+  if (on) speak(); else { ntok++; if (synth) synth.cancel(); }
+}
+if (synth && window.SpeechSynthesisUtterance) {
+  $("narr").hidden = false; pickVoice();
+  try { synth.addEventListener("voiceschanged", pickVoice); } catch (e) {}
+  $("narr").addEventListener("click", () => setNarr(!narr));
+  addEventListener("pagehide", () => synth.cancel());
+}
+
+{ const m = /^#paso-(\d+)$/.exec(location.hash); if (m) bi = clamp(+m[1] - 1, 0, STEPS.length - 1); }
+render();
+let last = performance.now(), Tt = 0;
+function loop(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; Tt += dt; tb += dt;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = C.panel; ctx.fillRect(0, 0, W, H);
+  try { SCENES[bi](dt, Tt, bi); } catch (err) { if (!loop.err) { loop.err = 1; console.error(err); } }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
