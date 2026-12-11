@@ -18,9 +18,9 @@ Las mascaras de una misma familia son *anidadas*: los N puntos de una fraccion
 chica son un subconjunto de los de la fraccion mas grande (se sortea una vez el N
 maximo y se toman prefijos). Asi el barrido en % es limpio.
 
-Estructura de salida (espeja a slurm/dip_sweep.slurm -> mf<frac>/):
-    data/restoration/masks/mf<hidden>/mask_<name>.npy   (+ .png)
-    data/restoration/masks/mf<hidden>/preview.png
+Estructura de salida (espeja a dip/cluster/dip_sweep.slurm -> mf<frac>/):
+    dip/data/restoration/masks/mf<hidden>/mask_<name>.npy   (+ .png)
+    dip/data/restoration/masks/mf<hidden>/preview.png
 
 Cada mascara se genera al tamano del PNG de entrada (recortado a multiplo de 64);
 dip.restoration la lee via MASK_PATH y le aplica el mismo reflection-pad(+1) que a
@@ -30,10 +30,10 @@ Se ejecuta como modulo desde la raiz del repo:
     ./venv/bin/python -m dip.frontier_mask
 
 Variables de entorno (todas opcionales):
-    IMAGE_PATH     PNG de entrada (input DIP)     (def: ./data/restoration/phase_diagram_sim_128.png)
+    IMAGE_PATH     PNG de entrada (input DIP)     (def: ./dip/data/restoration/phase_diagram_sim_128.png)
     SOC_NPY        grilla SoC cruda para definir la frontera
                                                   (def: ./archive/phase_diagram/phase_diagram_soc_128.npy)
-    OUT_DIR        carpeta de salida              (def: ./data/restoration/masks)
+    OUT_DIR        carpeta de salida              (def: ./dip/data/restoration/masks)
     OBS_FRACS      fracciones OBSERVADAS, separadas por espacio
                                                   (def: "0.02 0.01 0.005 0.003 0.002 0.001"
                                                    -> MASK_FRAC 0.98 .. 0.999)
@@ -54,11 +54,11 @@ import numpy as np
 import scipy.ndimage as ndi
 from PIL import Image
 
-from utils.common_utils import crop_image
+from dip.utils.common_utils import crop_image
 
-IMAGE_PATH = os.environ.get("IMAGE_PATH", "./data/restoration/phase_diagram_sim_128.png")
+IMAGE_PATH = os.environ.get("IMAGE_PATH", "./dip/data/restoration/phase_diagram_sim_128.png")
 SOC_NPY = os.environ.get("SOC_NPY", "./archive/phase_diagram/phase_diagram_soc_128.npy")
-OUT_DIR = os.environ.get("OUT_DIR", "./data/restoration/masks")
+OUT_DIR = os.environ.get("OUT_DIR", "./dip/data/restoration/masks")
 OBS_FRACS = [
     float(x)
     for x in os.environ.get("OBS_FRACS", "0.02 0.01 0.005 0.003 0.002 0.001").split()

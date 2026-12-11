@@ -22,12 +22,12 @@ Familias:
 Uso:
     ./venv/bin/python -m dip.synthetic_targets
 
-Escribe en data/restoration/synthetic/:
+Escribe en dip/data/restoration/synthetic/:
     gauss.png  freq_sweep.png  rosenbrock.png  himmelblau.png  checkerboard.png
 (todas 128x128, 8-bit grises, normalizadas a [0,255])
 
 Cada una despues se usa igual que cualquier otra imagen:
-    IMAGE_PATH=data/restoration/synthetic/gauss.png \
+    IMAGE_PATH=dip/data/restoration/synthetic/gauss.png \
     MASK_FRAC=0.98 ./venv/bin/python -m dip.restoration
 """
 import os
@@ -35,7 +35,7 @@ import os
 import numpy as np
 from PIL import Image
 
-OUT_DIR = os.environ.get("OUT_DIR", "data/restoration/synthetic")
+OUT_DIR = os.environ.get("OUT_DIR", "dip/data/restoration/synthetic")
 RES = int(os.environ.get("RES", "128"))
 
 os.makedirs(OUT_DIR, exist_ok=True)

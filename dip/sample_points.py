@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # coding: utf-8
 """Elige un subconjunto disperso de puntos (xi, el) sobre la misma grilla usada
-por dip.phase_diagram (log in [-4,2]) para correrlos con KMC real en el cluster.
+por simulacion/continuo/phase_diagram.py (log in [-4,2]) para correrlos con KMC real en el cluster.
 La fraccion de muestreo se fijo en base al barrido de MASK_FRAC hecho sobre el
 mapa del modelo continuo: por debajo de ~2% el DIP no reconstruye la frontera de
 fase; a partir de ~5% ya esta cerca del techo de calidad (SSIM~0.96) con

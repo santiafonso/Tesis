@@ -20,7 +20,7 @@ Se ejecuta como modulo desde la raiz del repo:
     ./venv/bin/python -m dip.restoration
 
 Variables de entorno (todas opcionales):
-    IMAGE_PATH      imagen de entrada         (def: ./data/restoration/mapa_suave.png)
+    IMAGE_PATH      imagen de entrada         (def: ./dip/data/restoration/mapa_suave.png)
     OUTPUT_DIR      carpeta de salida         (def: results/dip)
     N_CHANNELS      1 (gris) o 3 (RGB); 0 = inferir de la imagen  (def: 0)
     MASK_FRAC       fraccion NO observada     (def: 0.50)
@@ -43,10 +43,10 @@ Variables de entorno (todas opcionales):
 
 Reproduccion de los casos historicos de restoration.py:
     # barbara (gris, 50% oculto)
-    IMAGE_PATH=./data/restoration/barbara.png OUTPUT_DIR=results/barbara \
+    IMAGE_PATH=./dip/data/restoration/barbara.png OUTPUT_DIR=results/barbara \
         MASK_FRAC=0.50 ./venv/bin/python -m dip.restoration
     # kate (RGB, 98% oculto, sin reg-noise, 1000 iter)
-    IMAGE_PATH=./data/restoration/kate.png OUTPUT_DIR=results/kate N_CHANNELS=3 \
+    IMAGE_PATH=./dip/data/restoration/kate.png OUTPUT_DIR=results/kate N_CHANNELS=3 \
         MASK_FRAC=0.98 REG_NOISE_STD=0 LR=0.01 NUM_ITER=1000 \
         ./venv/bin/python -m dip.restoration
 """
@@ -68,8 +68,8 @@ import torch.optim
 from PIL import Image
 
 from dip import metrics
-from models import get_net
-from utils.common_utils import (
+from dip.models import get_net
+from dip.utils.common_utils import (
     crop_image,
     get_image,
     get_params,
@@ -79,12 +79,12 @@ from utils.common_utils import (
     pil_to_np,
     torch_to_np,
 )
-from utils.inpainting_utils import get_bernoulli_mask, get_noise
+from dip.utils.inpainting_utils import get_bernoulli_mask, get_noise
 
 # --------------------------------------------------------------------------------
 # Configuracion
 # --------------------------------------------------------------------------------
-IMAGE_PATH = os.environ.get("IMAGE_PATH", "./data/restoration/mapa_suave.png")
+IMAGE_PATH = os.environ.get("IMAGE_PATH", "./dip/data/restoration/mapa_suave.png")
 OUTPUT_DIR = os.environ.get("OUTPUT_DIR", "results/dip")
 N_CHANNELS = int(os.environ.get("N_CHANNELS", "0"))  # 0 = inferir
 MASK_FRAC = float(os.environ.get("MASK_FRAC", "0.50"))  # fraccion NO observada
@@ -102,8 +102,13 @@ MASK_PATH = os.environ.get("MASK_PATH")  # si se define, mascara fija en vez de 
 
 DIM_DIV_BY = 32  # la red 'skip' baja/sube 5 escalas con stride 2 (2**5=32) -> el lado debe ser multiplo
 PAD = "reflection"
-INPUT = "noise"
-INPUT_DEPTH = 32
+# Arquitectura (defaults = los historicos; expuestos para la busqueda de autoexp/)
+INPUT = os.environ.get("INPUT_TYPE", "noise")  # "noise" | "meshgrid" (meshgrid fuerza 2 canales)
+INPUT_DEPTH = 2 if INPUT == "meshgrid" else int(os.environ.get("INPUT_DEPTH", "32"))
+NET_WIDTH = int(os.environ.get("NET_WIDTH", "128"))  # canales de skip_n33d/skip_n33u
+SKIP_N11 = int(os.environ.get("SKIP_N11", "4"))
+NUM_SCALES = int(os.environ.get("NUM_SCALES", "5"))
+UPSAMPLE_MODE = os.environ.get("UPSAMPLE_MODE", "bilinear")
 OPTIMIZER = "adam"
 OPT_OVER = "net"
 PLOT = True
@@ -215,16 +220,16 @@ net = get_net(
     "skip",
     PAD,
     n_channels=n_channels,
-    skip_n33d=128,
-    skip_n33u=128,
-    skip_n11=4,
-    num_scales=5,
-    upsample_mode="bilinear",
+    skip_n33d=NET_WIDTH,
+    skip_n33u=NET_WIDTH,
+    skip_n11=SKIP_N11,
+    num_scales=NUM_SCALES,
+    upsample_mode=UPSAMPLE_MODE,
 ).to(device)
 
 mse = torch.nn.MSELoss().to(device)
 img_var = np_to_torch(img_np).to(device)
-net_input = get_noise(INPUT_DEPTH, INPUT, img_np.shape[1:]).to(device).detach()
+net_input = get_noise(INPUT_DEPTH, INPUT, img_np.shape[1:]).float().to(device).detach()  # meshgrid sale en float64
 
 print(
     "Resolucion net_input / img_var / mask_var:",
@@ -239,6 +244,16 @@ print(
 metrics_log = []  # (iter, psnr_full, psnr_masked, ssim_full)
 
 
+def crop_out(out):
+    # Sin canales de skip (SKIP_N11=0, config "vase" del paper) la red no recorta sus
+    # ramas y con un lado que no es multiplo de 2**NUM_SCALES (130 tras el pad) la salida
+    # sale mas grande (160): se recorta al tamano de la imagen.
+    H, W = img_var.shape[-2:]
+    if out.shape[-2] >= H and out.shape[-1] >= W:
+        return out[..., :H, :W]
+    return out
+
+
 def closure():
     global i, psrn_masked_last, last_net, net_input, n_fallbacks
     global psnr_ema, consec_fallbacks
@@ -246,7 +261,7 @@ def closure():
     if REG_NOISE_STD > 0:
         net_input = net_input_saved + (noise.normal_() * REG_NOISE_STD)
 
-    out = net(net_input)
+    out = crop_out(net(net_input))
 
     if out.shape != img_var.shape:
         raise RuntimeError(
@@ -324,7 +339,7 @@ optimize(OPTIMIZER, p, closure, LR=LR, num_iter=NUM_ITER)
 # Salida final -- pixel-exacta + copias crudas en .npy para comparacion posterior
 # --------------------------------------------------------------------------------
 with torch.no_grad():
-    out_np = np.clip(torch_to_np(net(net_input)), 0, 1)
+    out_np = np.clip(torch_to_np(crop_out(net(net_input))), 0, 1)
 
 print("\nResolucion final reconstruida:", out_np.shape, "(C x H x W)")
 

@@ -1,8 +1,10 @@
 numpy
 matplotlib
 scipy
+scikit-image
 pillow
 torch
 torchvision
 tqdm
+galpynostatic   # solo para simulacion/continuo/
 

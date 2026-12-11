@@ -16,6 +16,10 @@ logs/
 *.npy
 *.npz
 
+# --- Reconstruction harness outputs ---
+reconstruccion/runs/
+reconstruccion/leaderboard.csv
+
 # --- Archived run outputs / old result dirs (kept locally, never committed) ---
 archive/
 
@@ -24,6 +28,7 @@ kmc_fast
 *.o
 vmd-*.xyz
 CS-*.xyz
+!simulacion/CS-40x20x40.xyz
 datos-*.dat
 parametros.dat
 kmc_*points*.txt
@@ -37,7 +42,7 @@ kmc_launched_points.txt
 *.png
 *.jpg
 *.jpeg
-!data/**
+!dip/data/**
 !presentaciones/**
 
 # --- LibreOffice lock files (left behind when a .pptx is open) ---
