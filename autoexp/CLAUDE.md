@@ -540,3 +540,13 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   que siga en el tope queda cota), DIP solo de los g que cambian, `kmc_dip fuse`, `cerrar_reales`, `finales_diapo`,
   `megaimagen.py` → esa es la imagen final para los directores. Opción: dejar la pasada en un script de cierre.
   Fuera de alcance: 89 pseudo de meseta sin tanda y las 167 cotas del crudo g=−4 (quedan como cota).
+- **15/11: pasada de cierre hecha con la tanda con tope (439038).** 40/40 terminadas (12/11 17:38 → 14/11 17:15; el login de
+  Mendieta se reinició 12/11 18:53 pero los steps siguieron): 37 "fin por corte" (4 con `estado.txt` en `rc=corriendo` que
+  `kmc.out` da por terminadas → corregidas a `rc=0` en la liviana) + 3 `rc=124` a ~49 h, todas (25,21) log Ξ 0.82 / log ℓ −3.01,
+  g −1/+1/+2, SoC 0.73/0.89/0.94 → siguen cota. Liviana `kmc_ef_estado/liviana_1511/ef_pseudo_tope_01/`.
+  `kmc_ef_estado/cargar_tope.py` (con tope NO se usa el criterio del último bin: hay cortes a 1.06 × nominal; vale `kmc.out`)
+  → `kmc_ef_reales_1511/` (+ `cambios.csv`); DIP Mendieta 1188489-99 (`dipt_g*`, 11 g: todos menos +1, que no cambió, y +4);
+  `kmc_dip fuse`; `cerrar_reales` con base `finales_0911_reales/` → `kmc_ef_estado/finales_1511_reales/`. Control 9/11 → 15/11:
+  **g−3 .028→.019 (la mancha de (12,53), ahora medido 0.964)**, g−2 .027→.025, g0 .018→.018, resto ±0.001. `diapo_*` y
+  `megaimagen.png` regenerados (las del 9/11 quedan como `*_0911.*`). megaimagen se corre con `PYTHONPATH=.` desde la raíz.
+  Esta es la imagen final para los directores. Siguen fuera: 89 pseudo de meseta sin tanda y 167 cotas del crudo g=−4.
