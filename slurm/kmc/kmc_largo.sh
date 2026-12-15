@@ -11,7 +11,9 @@
 #     rc=corriendo inicio=<epoch> tramo=<n>
 #     rc=0   segundos=<total>  -> terminado (kmc_results: SoC final)
 #     rc=124 segundos=<total>  -> pausado con checkpoint (kmc_results: cota); relanzar retoma
+# tanda.csv puede traer una 8va columna nrep (replicas de ese punto; vacia = NREP) y columnas extra (se ignoran).
 # Env: KMC_DIR (default ~/kmc: kmc_ckpt + CS-40x20x40.xyz), NREP (default 2), MARGIN (default 900 s),
+#      MAXJOBS (corridas a la vez; default 0 = todas juntas, como antes; en un nodo propio = nucleos),
 #      SCRATCH (default /scratch/$USER), SYNC (segundos entre copias al home, default 600), KEEP_VMD=1.
 # Cada corrida trabaja en el disco local del nodo ($SCRATCH): trae del home datos/ckpt/kmc.out, y al home
 # vuelven ckpt-*.bin, datos-*.dat, parametros.dat y kmc.out cada SYNC s y al final (pedido del CCAD: no
@@ -39,7 +41,7 @@ if [[ -n $left && $left != INVALID && $left != UNLIMITED ]]; then END=$(( $(date
 else END=$(( $(date +%s) + 2 * 86400 )); fi
 
 mapfile -t PTS < <(tail -n +2 "$TANDA" | grep -v '^\s*$')
-echo "$(date): ${#PTS[@]} puntos x $NREP replicas; fin del job $(date -d @$END)"
+echo "$(date): ${#PTS[@]} puntos (replicas: columna nrep o NREP=$NREP), MAXJOBS=$MAXJOBS; fin del job $(date -d @$END)"
 # Disco local del nodo para las corridas (ver arriba); se borra al salir
 SCR=${SCRATCH:-/scratch/$USER}/kmc_${SLURM_JOB_ID:-0}_${SLURM_STEP_ID:-0}_$$
 SYNC=${SYNC:-600}
@@ -75,13 +77,31 @@ correr_y_volcar() {
   return $rc
 }
 
+# esperar_lugar: con MAXJOBS > 0, espera a que haya menos de MAXJOBS corridas vivas (PIDS)
+MAXJOBS=${MAXJOBS:-0}
+PIDS=()
+esperar_lugar() {
+  (( MAXJOBS > 0 )) || return 0
+  local p vivos
+  while :; do
+    vivos=()
+    for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && vivos+=("$p"); done
+    PIDS=("${vivos[@]}")
+    (( ${#PIDS[@]} < MAXJOBS )) && return 0
+    sleep 5
+  done
+}
+
 mkdir -p runs
-for rep in $(seq 1 "$NREP"); do
-  for line in "${PTS[@]}"; do
-    IFS=, read -r row col logxi logell _ _ g <<< "$line"
-    g=${g//[[:space:]]/}; g=${g:--4}
+# orden: punto por punto (el orden de tanda.csv), todas sus replicas seguidas
+for line in "${PTS[@]}"; do
+  IFS=, read -r row col logxi logell _ _ g nrep _ <<< "$line"
+  g=${g//[[:space:]]/}; g=${g:--4}
+  nrep=${nrep//[[:space:]]/}; nrep=${nrep:-$NREP}
+  for rep in $(seq 1 "$nrep"); do
     d=$(printf "runs/g%s_r%03d_c%03d_k%d" "$g" "$row" "$col" "$rep")
     grep -q '^rc=0 ' "$d/estado.txt" 2>/dev/null && continue
+    esperar_lugar
     tope=$(( END - $(date +%s) - MARGIN ))
     (( tope > 300 )) || { echo "$(date): sin tiempo, no lanzo mas"; break 2; }
     mkdir -p "$d"
@@ -111,6 +131,7 @@ for rep in $(seq 1 "$NREP"); do
       echo "rc=$rc segundos=$(( prev + $(date +%s) - t0 )) tramo=$tramo xi=$logxi el=$logell g=$g" > "$dd/estado.txt"
       [[ ${KEEP_VMD:-0} == 1 ]] || rm -f "$dd"/vmd-*.xyz
     ) &
+    PIDS+=("$!")
     echo "$(date): g$g r$row c$col k$rep  log xi $logxi  log l $logell  (tope ${tope}s)"
     sleep 1.1  # srand(time(0)) en el arranque de cero: un segundo entre corridas -> semillas distintas
   done

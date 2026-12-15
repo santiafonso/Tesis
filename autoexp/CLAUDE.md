@@ -550,3 +550,24 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   **g−3 .028→.019 (la mancha de (12,53), ahora medido 0.964)**, g−2 .027→.025, g0 .018→.018, resto ±0.001. `diapo_*` y
   `megaimagen.png` regenerados (las del 9/11 quedan como `*_0911.*`). megaimagen se corre con `PYTHONPATH=.` desde la raíz.
   Esta es la imagen final para los directores. Siguen fuera: 89 pseudo de meseta sin tanda y 167 cotas del crudo g=−4.
+- **15/12: re-simulación de los 13 g con `KMC-Galvanostatic-afectados.cpp` (Maxi, 14/12: 2da capa de tasas).**
+  El diff de Maxi parte exacto de `kmc_ckpt_ef_tope.cpp` (= `master:simulacion/`), así que el único cambio físico
+  respecto de `kmc_ef` es la 2da capa (además: semilla con pid, bins sin eventos, Fenwick rehecho por bin, potencial
+  con fórmula cerrada = Brent a 1e-13, checkpoint v3). Fuente + diffs en `autoexp/kmc_afectados/` (el informe PDF es
+  "confidencial": no al GitHub). Local: log Ξ 0 / log ℓ 0 / g −4 → 0.300/0.295 (viejo 0.310/0.310), misma velocidad;
+  en log ℓ −2/−1.5 ~15–25 % más lento (38 sitios por salto vs 12). Serafín: `~/kmc/afectados/` (`kmc_ckpt` =
+  `kmc_fast`, gcc/12.3.0 -O3; con `KMC_SEED=1` da las mismas filas que el local). No se tocaron `ef/`, `tope/`, `refresco/`.
+  Tandas: `autoexp/kmc_afectados/armar_tandas.py` → `parte_{1..4}.csv` = mismos puntos de `kmc_ef_reales_1511` en
+  log ℓ ≥ −3 (1112) + control (416); nrep 2 (1 si log ℓ < −2.5); 2905 corridas, ~14 mil núcleo-h estimadas (modelo
+  conservador); orden: log ℓ ≥ −2 primero (de corta a larga), después log ℓ < −2 (de larga a corta). Debajo de
+  log ℓ −3 (136 pts) quedan los valores viejos como borde. `slurm/kmc/kmc_largo.sh` ahora acepta columna `nrep` y
+  `MAXJOBS` (default 0 = como antes); `slurm/kmc/kmc_afectados.slurm` = nodo entero que corre `kmc_largo.sh` en 1+
+  carpetas (MAXJOBS = 64 / carpetas, SYNC 1800 s, /scratch). Serafín `~/kmc/tandas/afectados/p{1..4}/`,
+  jobs: turno 1 = 450361-64 (af_p1..4, inicio estimado 16/12 17:52), turno 2 = 450365 (p1+p2, afterany 450361:62)
+  y 450366 (p3+p4, afterany 450363:64), en `jobs.txt`. Simulación: log ℓ ≥ −2 listo ~13 h después del arranque;
+  al fin del turno 1 quedan ~110–130 corridas lentas (máx ~37 h más). Si algo queda tras el turno 2: reenviar
+  `sbatch -J af_t3 ~/kmc/afectados/kmc_afectados.slurm p1 p2` (retoma de checkpoint).
+  **Al terminar:** copia liviana por stream, `kmc_results` por parte, estados `autoexp/kmc_afectados/g<g>/kmc.json` (copia
+  de `kmc_ef_reales_1511` con `known` nuevo en log ℓ ≥ −3; cota si `kmc.out` dice "fin por tope"), DIP Mendieta,
+  `kmc_dip fuse`, control con los 416 re-simulados, y comparar nuevo vs viejo (punto a punto, mapas, corrimiento vs g,
+  megaimagen).

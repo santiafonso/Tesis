@@ -1,0 +1,708 @@
+--- KMC-Galvanostatic.cpp
++++ KMC-Galvanostatic-afectados.cpp
+@@ -7,6 +7,19 @@
+ ///  - potencial() lazy: solo se recalcula cuando cambia la superficie                  ///
+ ///  - has_surface_neighbor[] precomputado para decidir si recalcular potencial         ///
+ ///  - Sin clusters(): elimina BFS O(N) y acumuladores PNN2/NN2 por paso               ///
++///  - Actualizacion de eventos por "sitios afectados" (AgregarAfectados, reglas A-E,   ///
++///    con vecinos inversos numvec_inv/numven_inv): tras cada cambio de ocupacion se    ///
++///    recalculan TODOS los sitios cuyos eventos dependen del sitio que cambio,         ///
++///    incluida la 2a capa (antes solo la 1a -> tasas de salto viejas).                 ///
++///    ActualizarSitio() replica Velocidades() para un sitio y toca el Fenwick solo en  ///
++///    los eventos cuya tasa cambio. Actualizar() ya no toca el Fenwick.                ///
++///  Correcciones 2026-12 (ver los comentarios en cada lugar):                          ///
++///  - Caja(): el simbolo se leia en un char (desborde de memoria)                      ///
++///  - semilla: time(0) + numValue + pid (antes solo time(0): replicas iguales)         ///
++///  - potencial(): formula exacta en vez de Brent (ALFA = 0.5, carga y descarga);     ///
++///    Newton en logaritmos si ALFA != 0.5; sin NaN si la superficie se llena o vacia   ///
++///  - bins: se cierran todos los que pasaron; un bin sin eventos no da NaN             ///
++///  - Proceso(): nunca elige un evento de tasa 0; Fenwick reconstruido en cada bin     ///
+ ///  Checkpoint (solo con KMC_CKPT=1 en el entorno): guarda el estado completo en       ///
+ ///  ckpt-<...>-<numValue>.bin cada KMC_CKPT_EVERY s (def 600) y al recibir SIGTERM     ///
+ ///  (sale con rc 3; bajo `timeout` el rc es 124). Relanzar en la misma carpeta retoma  ///
+@@ -108,6 +121,13 @@
+ static double KDIF_FACTOR;
+ static constexpr double INV_DOSKT = 1.0 / doskT;
+ 
++// Factor de simetria de Butler-Volmer para la adsorcion/desorcion (transferencia de carga).
++//   adsorcion  ~ exp(     ALFA  * (mui - Es) / kT)
++//   desorcion  ~ exp(-(1-ALFA) * (mui - Es) / kT)
++// Con ALFA = 0.5 es el modelo de siempre: exp(+-(mui - Es)/2kT).
++// Si se cambia ALFA, se cambia en todo el codigo a la vez (tasas y potencial usan el mismo).
++static constexpr double ALFA = 0.5;
++
+ #define lee_info_en   "CS-40x20x40.xyz"
+ #define grabaver_en   "ver-kmc.dat"
+ #define grabaparam_en "parametros.dat"
+@@ -164,9 +184,17 @@
+ static int8_t sitio_tipo[Npt];
+ static bool has_surface_neighbor[Npt];
+ static int numValue_global = 0;
++static unsigned int g_semilla = 1;  // semilla del generador (se elige en main)
+ static int Ntita[NbinsMax][Ncel_y_int];
+ 
+ static Acumulador<double>* g_acumulador = nullptr;
++
++// Para cada sitio i: lista de sitios p tales que numvec[p][m] == i para algun m
++// (vecinos inversos de difusion). Se construye en Vecinos().
++static std::vector<std::vector<int>> numvec_inv;
++// Para cada sitio i: lista de sitios p tales que numven[p][n] == i para algun n
++// (vecinos inversos de energia). Se construye en Vecinos().
++static std::vector<std::vector<int>> numven_inv;
+ static bool g_need_potencial = true;
+ 
+ // Checkpoint (KMC_CKPT=1): g_ckpt vacio = desactivado
+@@ -185,6 +213,7 @@
+ static void Velocidades();
+ static void VelocidadesAds(int ii);
+ static void VelocidadesDif(int ii, int kk);
++static void ActualizarSitio(int i);
+ void Inicializa_generador();
+ void Graba();
+ void Vmd(int numValue);
+@@ -198,6 +227,9 @@
+ 
+ static void Actualizar(int i, int m, double Esitio);
+ static double CalcularEsitio(int i);
++static double TasaAds(double Es);
++static double TasaDes(double Es);
++static double ResolverMu(double CE, double CF, double mui_previo);
+ static double CalcularEf(int i, int j);
+ 
+ static FILE *AbrirArchivo(const char *path, const char *modo) {
+@@ -240,8 +272,8 @@
+   for (int k = 0; k < plano; k++) {
+     int s = surface[k];
+     double Es = CalcularEsitio(s);
+-    if (Ocup[s]) SetEvento(s, Nevento - 1, KADS_FACTOR * exp(-(-(Es + E0) + mui) * INV_DOSKT));
+-    else         SetEvento(s, Nevento - 2, KADS_FACTOR * exp((mui - (Es + E0)) * INV_DOSKT));
++    if (Ocup[s]) SetEvento(s, Nevento - 1, TasaDes(Es));
++    else         SetEvento(s, Nevento - 2, TasaAds(Es));
+   }
+ }
+ 
+@@ -261,6 +293,18 @@
+   J1 = (g_pot / 6.0) * kT;
+   numValue_global = numValue;
+ 
++  // --- Semilla del generador ---
++  // Antes era solo time(0): dos corridas lanzadas en el mismo segundo (p. ej. un array de
++  // SLURM con distintos numValue) salian identicas. Ahora se suman numValue y el numero de
++  // proceso (pid), que son distintos para cada corrida.
++  //   KMC_SEED=<n> en el entorno fija la semilla a mano;  -DFIXEDSEED usa 1, como antes.
++#ifndef FIXEDSEED
++  g_semilla = (unsigned)time(0) + 1000003u * (unsigned)numValue + 7919u * (unsigned)getpid();
++#else
++  g_semilla = 1;
++#endif
++  if (getenv("KMC_SEED")) g_semilla = (unsigned)atol(getenv("KMC_SEED"));
++
+   // --- Calcular cantidades derivadas ---
+   Chi       = std::pow(10.0, xi_val);
+   Ele       = std::pow(10.0, el_val);
+@@ -287,10 +331,10 @@
+   FILE *archivo = AbrirArchivo(grabaparam_en, "a");
+   fprintf(archivo,
+           "xi=%s el=%s Chi=%g Ele=%g g=%g Ncel_x=%g Ncel_y=%g Ncel_z=%g "
+-          "muoff=%g NTHREADS=%d numValue=%d\n",
++          "muoff=%g NTHREADS=%d numValue=%d semilla=%u\n",
+           argv[1], argv[2], Chi, Ele, (double)g_pot,
+           (double)Ncel_x, (double)Ncel_y, (double)Ncel_z,
+-          (double)muoff, omp_get_max_threads(), numValue);
++          (double)muoff, omp_get_max_threads(), numValue, g_semilla);
+   fclose(archivo);
+ 
+   if (getenv("KMC_CKPT") && atoi(getenv("KMC_CKPT")) != 0) {
+@@ -350,19 +394,33 @@
+ #endif
+ 
+       if (Tiempo > timestep) {
+-        MU = MUi / counter;
+-        MUs[Time_i] /= TiempoBin[Time_i][1];
+-        tita[Time_i] /= TiempoBin[Time_i][1];
+-
+-        if (TiempoBin[Time_i][1] == 0) {
+-          tita[Time_i] = 0.0;
++        // Se cierran TODOS los bins que el tiempo ya paso (antes uno solo por paso: si un
++        // paso saltaba dos bins, el cierre quedaba atrasado).
++        while (Tiempo > timestep && Time_i < NbinsMax) {
++          if (counter > 0) MU = MUi / counter;
++
++          double eventos = TiempoBin[Time_i][1];
++          if (eventos > 0) {
++            MUs[Time_i] /= eventos;
++            tita[Time_i] /= eventos;
++          } else {
++            // bin sin eventos: se graba el valor de este momento (antes MUs = 0/0 = NaN)
++            MUs[Time_i] = mui;
++            tita[Time_i] = Nconst;
++          }
++
++          GrabaDif(Time_i, numValue);
++          Vmd(numValue);
++          Time_i++;
++          timestep += pasobin;
++          counter = MUi = 0.0;
+         }
+ 
+-        GrabaDif(Time_i, numValue);
+-        Vmd(numValue);
+-        Time_i++;
+-        timestep += pasobin;
+-        counter = MUi = 0.0;
++        // Reconstruccion del Fenwick en cada bin: borra el error de redondeo que acumulan
++        // las actualizaciones incrementales. Siempre ocurre en el mismo punto de la
++        // trayectoria y antes del checkpoint, asi que la reanudacion sigue siendo exacta.
++        g_acumulador->Preparar(&Evento[0][0]);
++
+         if (!g_ckpt.empty() && difftime(time(0), ckpt_last) >= ckpt_every) {
+           GuardarCheckpoint();
+           ckpt_last = time(0);
+@@ -388,13 +446,18 @@
+ 
+   double R;
+   int indice = -1;
++  int ii = 0, kk = 0;
++  // Se repite el sorteo si:
++  //  - indice < 0: R cayo apenas mas alla de la suma del arbol (redondeo)
++  //  - el evento elegido tiene tasa 0 (tambien posible por redondeo del arbol)
+   do {
+     R = randomm_01abierto() * sumaV;
+     indice = g_acumulador->Buscar(R);
+-  } while (indice < 0);
+-
+-  int ii = indice / Nevento;
+-  int kk = indice % Nevento;
++    if (indice >= 0) {
++      ii = indice / Nevento;
++      kk = indice % Nevento;
++    }
++  } while (indice < 0 || Evento[ii][kk] <= 0.0);
+ 
+   double Rdos = randomm_01abierto();
+   ti = -log(Rdos) / sumaV;
+@@ -486,80 +549,120 @@
+ 
+ 
+ // -------------------------------------------------------------------------
+-// POTENCIAL (metodo de Brent)
++// TASAS DE ADSORCION Y DESORCION de un sitio de superficie con energia Es (Butler-Volmer)
++//   Con ALFA = 0.5:  TasaAds = KADS_FACTOR * exp((mui - Es)/2kT),  TasaDes = KADS_FACTOR * exp((Es - mui)/2kT)
++// -------------------------------------------------------------------------
++static double TasaAds(double Es) {
++  return KADS_FACTOR * exp(ALFA * (mui - Es - E0) / kT);
++}
++
++static double TasaDes(double Es) {
++  return KADS_FACTOR * exp(-(1.0 - ALFA) * (mui - Es - E0) / kT);
++}
++
++// -------------------------------------------------------------------------
++// POTENCIAL
++// -------------------------------------------------------------------------
++// Galvanostatico: se busca el mui que hace que la corriente neta de la superficie sea 'it':
++//
++//     it = (desorcion total) - (adsorcion total) = CE * exp(-(1-ALFA)*u) - CF * exp(ALFA*u)
++//
++//     u  = mui/kT
++//     CE = CB * suma sobre sitios de superficie OCUPADOS de exp( (1-ALFA) * Es/kT)
++//     CF = CB * suma sobre sitios de superficie VACIOS   de exp(   -ALFA  * Es/kT)
++//
++// Con I = |it|, siempre hay un flujo que gana:   ganador = perdedor + I
++//     carga    (it <= 0): gana la adsorcion  ->  CF*exp(ALFA*u)        = CE*exp(-(1-ALFA)*u) + I
++//     descarga (it >  0): gana la desorcion  ->  CE*exp(-(1-ALFA)*u)   = CF*exp(ALFA*u)      + I
++//
++// ALFA = 0.5: solucion exacta (cuadratica en x = exp(mui/2kT)). Con S = sqrt(I^2 + 4*CF*CE):
++//     carga:     mui = +2kT * ln( (I + S) / (2*CF) )
++//     descarga:  mui = -2kT * ln( (I + S) / (2*CE) )
++//   (en el denominador va el flujo que gana; el numerador suma dos positivos: sin cancelacion)
++//
++// ALFA != 0.5: no hay formula general -> ResolverMu() (Newton sobre el logaritmo).
++//
++// Si el flujo que tiene que ganar no existe (superficie llena en carga, vacia en descarga),
++// ningun mui da la corriente pedida: se avisa y se termina por corte.
+ // -------------------------------------------------------------------------
+ void potencial() {
+-  int Nit, n1, NI, NR;
+-  double CA, muui, CC, CD, CE, CF, hola, CG, CH, Esitio, Ef, Error, ErrorIt, a,
+-      b, bb, c, d, fa, fb, fc, s, fs, fbb, x0, xi, fx, dfx, div, fx1, div1, x1,
+-      xinf, xsup, fxi, divi;
+-  int mflag, ij;
+-  CD = CC = 0.0;
++  double CC = 0.0, CD = 0.0;
+ 
+   for (int i = 0; i < plano; i++) {
+-    Esitio = Ef = 0.0;
+-    ij = surface[i];
+-    switch (Ocup[ij]) {
+-    case 1: {
+-      for (n = 0; n < N1[ij]; n++) { j = numven[ij][n]; if (Ocup[j] == 1) Esitio += J1; }
+-      Esitio += E0;
+-      CC += exp(Esitio * INV_DOSKT);
+-    } break;
+-    case 0: {
+-      for (n = 0; n < N1[ij]; n++) { j = numven[ij][n]; if (Ocup[j] == 1) Esitio += J1; }
+-      Esitio += E0;
+-      CD += exp(-Esitio * INV_DOSKT);
+-    } break;
++    int ij = surface[i];
++    double Es = CalcularEsitio(ij) + E0;
++    if (Ocup[ij]) {
++      CC += exp((1.0 - ALFA) * Es / kT);   /// Oxidacion (desorcion)
++    } else {
++      CD += exp(-ALFA * Es / kT);          /// Reduccion (adsorcion)
+     }
+   }
+ 
+-  CE = CB * CC;
+-  CF = CB * CD;
+-
+-  muui = mui;
+-  hola = 0.0;
+-  Error = 1.0e-10;
+-  ErrorIt = Error + 1.0;
+-VV:
+-  a = -2500.0 - hola;
+-  b =  2000.0 + hola;
+-  fa = it - (CE * exp(-a * INV_DOSKT) - CF * exp(a * INV_DOSKT));
+-  fb = it - (CE * exp(-b * INV_DOSKT) - CF * exp(b * INV_DOSKT));
+-  if ((fa * fb) >= 0.0) { hola++; goto VV; }
+-  if (fabs(fa) < fabs(fb)) {
+-    bb = b; b = a; a = bb;
+-    fbb = fb; fb = fa; fa = fbb;
+-  }
+-  c = a; fc = fa; fs = 2.0; s = 0.0; d = 0.0; mflag = 1;
+-
+-  while (ErrorIt > Error) {
+-    if (fa != fc && fb != fc) {
+-      s = (a * fb * fc / ((fa - fb) * (fa - fc))) +
+-          (b * fa * fc / ((fb - fa) * (fb - fc))) +
+-          (c * fa * fb / ((fc - fa) * (fc - fb)));
+-    } else {
+-      s = b - (fb * (b - a) / (fb - fa));
+-    }
+-    if (((s < ((3.0 * (a + b)) * 0.25)) || (s > b)) ||
+-        (mflag == 1 && (fabs(s - b) >= (fabs(b - c) * 0.5))) ||
+-        (mflag == 0 && (fabs(s - b) >= (fabs(c - d) * 0.5))) ||
+-        (mflag == 1 && (fabs(b - c) < Error)) ||
+-        (mflag == 0 && (fabs(c - d) < Error))) {
+-      s = (a + b) * 0.5;
+-      mflag = 1;
++  double CE = CB * CC;
++  double CF = CB * CD;
++
++  if (it <= 0.0 && CF <= 0.0) {
++    fprintf(stderr, "potencial(): superficie llena, no hay adsorcion posible -> fin por corte\n");
++    mui = muoff;
++    return;
++  }
++  if (it > 0.0 && CE <= 0.0) {
++    fprintf(stderr, "potencial(): superficie vacia, no hay desorcion posible -> fin por corte\n");
++    mui = muoff;   // para descarga habra que usar el corte que corresponda
++    return;
++  }
++
++  if (ALFA == 0.5) {
++    // ---- solucion exacta ----
++    double I = fabs(it);
++    double S = sqrt(I * I + 4.0 * CF * CE);
++    if (it <= 0.0) {
++      mui = doskT * log((I + S) / (2.0 * CF));     // CARGA
+     } else {
+-      mflag = 0;
++      mui = -doskT * log((I + S) / (2.0 * CE));    // DESCARGA
+     }
+-    fs = it - (CE * exp(-s * INV_DOSKT) - CF * exp(s * INV_DOSKT));
+-    d = c; c = b; fc = fb;
+-    if ((fa * fs) < 0.0) { b = s; fb = fs; } else { a = s; fa = fs; }
+-    if (fabs(fa) < fabs(fb)) {
+-      bb = b; b = a; a = bb;
+-      fbb = fb; fb = fa; fa = fbb;
+-    }
+-    ErrorIt = fabs(b - a);
++  } else {
++    // ---- ALFA != 0.5: Newton ----
++    mui = ResolverMu(CE, CF, mui);
+   }
+-  mui = s;
++}
++
++// -------------------------------------------------------------------------
++// Resuelve  it = CE*exp(-(1-ALFA)*u) - CF*exp(ALFA*u)  (u = mui/kT) para ALFA != 0.5.
++// Con I = |it|:  ganador(u) = perdedor(u) + I,  con
++//     carga:     ganador = CF*exp(ALFA*u)        perdedor = CE*exp(-(1-ALFA)*u)
++//     descarga:  ganador = CE*exp(-(1-ALFA)*u)   perdedor = CF*exp(ALFA*u)
++// Se escribe ganador = Cg*exp(pg*u), perdedor = Cp*exp(pp*u), y se toma logaritmo:
++//     F(u) = ln(Cg) + pg*u - ln( Cp*exp(pp*u) + I ) = 0
++//     F'(u) = pg - pp * P/(P + I),   P = Cp*exp(pp*u)
++// F' esta acotada lejos de cero (entre ALFA y 1 en carga, entre -1 y -(1-ALFA) en descarga)
++// y F es concava: Newton converge desde cualquier punto (2-8 iteraciones; ~2 desde el mui
++// del paso anterior). Requiere Cg > 0, que potencial() ya verifico.
++// -------------------------------------------------------------------------
++static double ResolverMu(double CE, double CF, double mui_previo) {
++  double I = fabs(it);
++  double Cg, pg, Cp, pp;
++
++  if (it <= 0.0) {   // CARGA: gana la adsorcion
++    Cg = CF;  pg = ALFA;
++    Cp = CE;  pp = -(1.0 - ALFA);
++  } else {           // DESCARGA: gana la desorcion
++    Cg = CE;  pg = -(1.0 - ALFA);
++    Cp = CF;  pp = ALFA;
++  }
++
++  double u = mui_previo / kT;   // arranco desde el mui del paso anterior
++  for (int iter = 0; iter < 100; iter++) {
++    double P  = Cp * exp(pp * u);             // flujo que pierde
++    double F  = log(Cg) + pg * u - log(P + I);
++    double dF = pg - pp * P / (P + I);
++    double u_nuevo = u - F / dF;
++
++    if (fabs(u_nuevo - u) < 1e-13 * (1.0 + fabs(u))) return u_nuevo * kT;
++    u = u_nuevo;
++  }
++  fprintf(stderr, "ResolverMu(): no convergio en 100 iteraciones (no deberia pasar)\n");
++  return u * kT;
+ }
+ 
+ // -------------------------------------------------------------------------
+@@ -620,6 +723,28 @@
+       if (sitio_tipo[numven[i][k]] == 0) { has_surface_neighbor[i] = true; break; }
+     }
+   }
++
++  // VECINOS INVERSOS DE DIFUSION
++  // numvec_inv[i] = lista de sitios p que tienen a i como destino difusivo.
++  // Cota: N1[p] (en la red cubica simple los vecinos de difusion y de energia son los
++  // mismos: 5 en superficie y fondo, 6 en el bulk).
++  numvec_inv.assign(Npt, std::vector<int>());
++  for (int p = 0; p < Npt; ++p) {
++    for (int m = 0; m < N1[p]; ++m) {
++      int dest = numvec[p][m];
++      if (dest >= 0) numvec_inv[dest].push_back(p);
++    }
++  }
++
++  // VECINOS INVERSOS DE ENERGIA
++  // numven_inv[i] = lista de sitios p que tienen a i como vecino de energia
++  numven_inv.assign(Npt, std::vector<int>());
++  for (int p = 0; p < Npt; ++p) {
++    for (int n = 0; n < N1[p]; ++n) {
++      int dest = numven[p][n];
++      if (dest >= 0) numven_inv[dest].push_back(p);
++    }
++  }
+ }
+ 
+ // -------------------------------------------------------------------------
+@@ -646,7 +771,7 @@
+     double dE = CalcularEf(i, jv) - J1 - Esitio;   // - J1: no contar al propio ion que salta
+     Energia[i][m] = dE;
+     Evento[i][m] = KDIF_FACTOR * exp(-dE * INV_DOSKT);
+-    g_acumulador->Actualizar(i * Nevento + m, Evento[i][m]);
++    // el Fenwick lo sincroniza quien llama: Velocidades() con Preparar(), ActualizarSitio() al final
+   }
+ }
+ 
+@@ -665,12 +790,12 @@
+       for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(s, jj, Esitio);
+       double E_des = -(Esitio + E0);
+       Energia[s][Nevento - 1] = E_des;
+-      Evento[s][Nevento - 1] = KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT);
++      Evento[s][Nevento - 1] = TasaDes(Esitio);
+       sumaI += Evento[s][Nevento - 1];
+     } else {
+       double E_ads = Esitio + E0;
+       Energia[s][Nevento - 2] = E_ads;
+-      Evento[s][Nevento - 2] = KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT);
++      Evento[s][Nevento - 2] = TasaAds(Esitio);
+       sumaI += Evento[s][Nevento - 2];
+     }
+   }
+@@ -691,113 +816,141 @@
+ }
+ 
+ // -------------------------------------------------------------------------
+-static void VelocidadesAds(int ii) {
+-  int i = ii;
+-  ClearEvento(i);
+-  std::fill_n(Energia[i], Nevento, 0.0);
++// Recalcula todos los eventos de un sitio i. Replica la logica de Velocidades() para ese sitio.
++static void ActualizarSitio(int i) {
++  // guardo las tasas viejas para despues saber cuales cambiaron
++  double viejo[Nevento];
++  for (int m = 0; m < Nevento; m++) {
++    viejo[m] = Evento[i][m];
++    Evento[i][m] = 0.0;
++    Energia[i][m] = 0.0;
++  }
++
+   double Esitio = CalcularEsitio(i);
+-  if (Ocup[i]) {
+-    for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(i, jj, Esitio);
+-    double E_des = -(Esitio + E0);
+-    Energia[i][Nevento - 1] = E_des;
+-    SetEvento(i, Nevento - 1, KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT));
+-  } else {
+-    double E_ads = Esitio + E0;
+-    Energia[i][Nevento - 2] = E_ads;
+-    SetEvento(i, Nevento - 2, KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT));
+-  }
+-
+-  for (int jj = 0; jj < Nvec - SinVec; jj++) {
+-    int iv = numvec[ii][jj];
+-    if (iv == -1) continue;
+-    ClearEvento(iv);
+-    std::fill_n(Energia[iv], Nevento, 0.0);
+-    int8_t tipo = sitio_tipo[iv];
+-    if (tipo == 0) {
+-      double Es = CalcularEsitio(iv);
+-      if (Ocup[iv]) {
+-        for (int gg = 0; gg < Nvec - SinVec; gg++) Actualizar(iv, gg, Es);
+-        double E_des = -(Es + E0);
+-        Energia[iv][Nevento - 1] = E_des;
+-        SetEvento(iv, Nevento - 1, KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT));
+-      } else {
+-        double E_ads = Es + E0;
+-        Energia[iv][Nevento - 2] = E_ads;
+-        SetEvento(iv, Nevento - 2, KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT));
+-      }
++
++  if (sitio_tipo[i] == 0) {          /// PRIMER PLANO
++    if (Ocup[i]) {
++      for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(i, jj, Esitio);
++      double E_des = -(Esitio + E0);
++      Energia[i][Nevento - 1] = E_des;
++      Evento[i][Nevento - 1] = TasaDes(Esitio);
+     } else {
+-      if (Ocup[iv]) {
+-        double Es = CalcularEsitio(iv);
+-        for (int gg = 0; gg < Nvec; gg++) Actualizar(iv, gg, Es);
+-      }
++      double E_ads = Esitio + E0;
++      Energia[i][Nevento - 2] = E_ads;
++      Evento[i][Nevento - 2] = TasaAds(Esitio);
++    }
++  } else if (sitio_tipo[i] == 2) {   /// ULTIMO PLANO
++    if (Ocup[i]) for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(i, jj, Esitio);
++  } else {                           /// RESTO
++    if (Ocup[i]) for (int jj = 0; jj < Nvec; jj++) Actualizar(i, jj, Esitio);
++  }
++
++  // Fenwick: solo los eventos cuya tasa cambio (en la mayoria de los sitios no cambia nada)
++  for (int m = 0; m < Nevento; m++) {
++    if (Evento[i][m] != viejo[m]) {
++      g_acumulador->Actualizar(i * Nevento + m, Evento[i][m]);
+     }
+   }
+ }
+ 
+ // -------------------------------------------------------------------------
+-static void VelocidadesDif(int ii, int kk) {
+-  int i = ii;
+-  double Esitio = CalcularEsitio(i);
+-  ClearEvento(i);
+-  std::fill_n(Energia[i], Nevento, 0.0);
+-  if (sitio_tipo[i] == 0) {
+-    double E_ads = Esitio + E0;
+-    Energia[i][Nevento - 2] = E_ads;
+-    SetEvento(i, Nevento - 2, KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT));
+-  }
+-
+-  for (int jji = 0; jji < Nvec; jji++) {
+-    int iii = numvec[ii][jji];
+-    if (iii == -1) continue;
+-    ClearEvento(iii);
+-    std::fill_n(Energia[iii], Nevento, 0.0);
+-    double Es = CalcularEsitio(iii);
+-    int8_t tipo = sitio_tipo[iii];
+-    if (tipo == 0) {
+-      if (Ocup[iii]) {
+-        for (int gg = 0; gg < Nvec - SinVec; gg++) Actualizar(iii, gg, Es);
+-        double E_des = -(Es + E0);
+-        Energia[iii][Nevento - 1] = E_des;
+-        SetEvento(iii, Nevento - 1, KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT));
+-      } else {
+-        double E_ads = Es + E0;
+-        Energia[iii][Nevento - 2] = E_ads;
+-        SetEvento(iii, Nevento - 2, KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT));
+-      }
+-    } else if (tipo == 2) {
+-      if (Ocup[iii]) for (int gg = 0; gg < Nvec - SinVec; gg++) Actualizar(iii, gg, Es);
+-    } else {
+-      if (Ocup[iii]) for (int gg = 0; gg < Nvec; gg++) Actualizar(iii, gg, Es);
++// LISTA DE SITIOS AFECTADOS (sin repetidos)
++//   lista_afectados[0 .. n_afectados-1] : los sitios a recalcular en este paso
++//   marca[s] == sello                    : el sitio s ya esta en la lista de este paso
++// En cada paso se aumenta 'sello', y asi todas las marcas viejas dejan de valer sin
++// tener que borrar el arreglo marca[] entero.
++// -------------------------------------------------------------------------
++static int lista_afectados[128];
++static int n_afectados = 0;
++static long long marca[Npt];
++static long long sello = 0;
++
++static void EmpezarLista() {
++  sello++;
++  n_afectados = 0;
++}
++
++static void AgregarALista(int s) {
++  if (marca[s] != sello) {
++    marca[s] = sello;
++    lista_afectados[n_afectados] = s;
++    n_afectados++;
++  }
++}
++
++// Agrega a la lista todos los sitios cuyos eventos dependen de la ocupacion de 'centro'.
++//
++// En esta red el salto p -> v tiene dE = Ef(v) - J1 - Esitio(p), con Ef(v) y Esitio(p)
++// sumas de J1 sobre los vecinos ocupados (numven) de v y de p; ads/des de un sitio de
++// superficie dependen de su Esitio. Cuando Ocup[centro] cambia:
++//
++// A) cambian los eventos del propio centro                            -> recalcular centro.
++// B) cambia Esitio de cada v que tiene a centro como vecino energetico -> recalcular v.
++//    (tambien cambia su ads/des si v es de superficie)
++// C) cambia dE(p -> centro) para p que apunta difusivamente a centro   -> recalcular p.
++//    (el salto se habilita o se bloquea)
++// D) cambia Ef(v) para v en numven_inv[centro], y con eso dE(p -> v) para todo p que
++//    apunta a v -> recalcular p.  <- ESTA ES LA 2a CAPA que faltaba en la version anterior.
++// E) lo mismo con v en numven[centro]. En la red cubica simple numven es simetrico, asi que
++//    E coincide con B y D; se deja para seguir la misma estructura (la lista no repite).
++// (F) del codigo EAM (vecinos de vecinos por el embedding) NO hace falta aqui: la energia es
++//    de pares a primeros vecinos, asi que dE(p -> w) no depende de sitios a distancia 2 de w.
++static void AgregarAfectados(int centro) {
++
++  // (A) el propio centro
++  AgregarALista(centro);
++
++  // (C) sitios que apuntan difusivamente a centro
++  for (int p : numvec_inv[centro]) {
++    AgregarALista(p);
++  }
++
++  // (B) + (D): sitios que tienen a centro como vecino energetico
++  // y sitios que apuntan difusivamente a ellos
++  for (int v : numven_inv[centro]) {
++    AgregarALista(v);                   // (B)
++    for (int p : numvec_inv[v]) {       // (D)
++      AgregarALista(p);
+     }
+   }
+ 
+-  for (int ijj = 0; ijj < Nvec; ijj++) {
+-    int iiii = numvec[numvec[ii][kk]][ijj];
+-    if (iiii == -1) continue;
+-    double Es = CalcularEsitio(iiii);
+-    ClearEvento(iiii);
+-    std::fill_n(Energia[iiii], Nevento, 0.0);
+-    int8_t tipo = sitio_tipo[iiii];
+-    if (tipo == 0) {
+-      if (Ocup[iiii]) {
+-        for (int ggg = 0; ggg < Nvec - SinVec; ggg++) Actualizar(iiii, ggg, Es);
+-        double E_des = -(Es + E0);
+-        Energia[iiii][Nevento - 1] = E_des;
+-        SetEvento(iiii, Nevento - 1, KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT));
+-      } else {
+-        double E_ads = Es + E0;
+-        Energia[iiii][Nevento - 2] = E_ads;
+-        SetEvento(iiii, Nevento - 2, KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT));
+-      }
+-    } else if (tipo == 2) {
+-      if (Ocup[iiii]) for (int ggg = 0; ggg < Nvec - SinVec; ggg++) Actualizar(iiii, ggg, Es);
+-    } else {
+-      if (Ocup[iiii]) for (int ggg = 0; ggg < Nvec; ggg++) Actualizar(iiii, ggg, Es);
++  // (E): vecinos energeticos directos de centro
++  // y sitios que apuntan difusivamente a ellos (repite B y D en esta red)
++  for (int n = 0; n < N1[centro]; ++n) {
++    int v = numven[centro][n];
++    AgregarALista(v);
++    for (int p : numvec_inv[v]) {
++      AgregarALista(p);
+     }
+   }
+ }
+ 
+ // -------------------------------------------------------------------------
++// Adsorcion o desorcion en ii: en la red cubica simple son 25 sitios como maximo
++static void VelocidadesAds(int ii) {
++  EmpezarLista();
++  AgregarAfectados(ii);
++
++  for (int k = 0; k < n_afectados; k++) {
++    ActualizarSitio(lista_afectados[k]);
++  }
++}
++
++// -------------------------------------------------------------------------
++// Salto ii -> jj: en la red cubica simple son 38 sitios como maximo
++static void VelocidadesDif(int ii, int kk) {
++  int jj = numvec[ii][kk];   // destino del salto (ya ocupado)
++
++  EmpezarLista();
++  AgregarAfectados(ii);
++  AgregarAfectados(jj);
++
++  for (int k = 0; k < n_afectados; k++) {
++    ActualizarSitio(lista_afectados[k]);
++  }
++}
++
++// -------------------------------------------------------------------------
+ // I/O
+ // -------------------------------------------------------------------------
+ void GrabaDif(int i, int numValue) {
+@@ -821,11 +974,7 @@
+ }
+ 
+ void Inicializa_generador(void) {
+-#ifndef FIXEDSEED
+-  srand((unsigned)time(0));
+-#else
+-  srand(1);
+-#endif
++  srand(g_semilla);  // la semilla se elige en main()
+   irr = 1;
+   for (int i = 0; i < 256; ++i) seed[i] = rand();
+   r = seed[0];
+@@ -836,7 +985,7 @@
+ // CHECKPOINT: todo lo que Proceso() y el bloque de bins leen o acumulan. Energia[][] no hace falta
+ // (solo se escribe). Se escribe a .tmp y se renombra: un corte a mitad de escritura no lo rompe.
+ // -------------------------------------------------------------------------
+-static const int CKPT_VERSION = 2;  // 2: arreglos de NbinsMax
++static const int CKPT_VERSION = 3;  // 2: arreglos de NbinsMax; 3: afectados con 2a capa (los v2 traen tasas viejas)
+ 
+ template <typename T>
+ static bool Rw(FILE *f, T *p, size_t n, bool escribir) {
+@@ -960,18 +1109,21 @@
+ }
+ 
+ void Caja() {
+-  int e1, jj, ii;
+   int E;
+   double B, C, D;
+-  char Li;
++  char Li[16];  // antes "char Li;": leer "Cu" con %s escribia 3 bytes en 1 (desborde de memoria)
+   FILE *archivo1 = AbrirArchivo(lee_info_en, "r");
+-  fscanf(archivo1, "%d", &E);
+-  fscanf(archivo1, "\n");
+-  for (ii = 0; ii < Npt; ii++) {
+-    fscanf(archivo1, "%s", &Li);
+-    fscanf(archivo1, "%le", &B); CORD[ii][0] = B;
+-    fscanf(archivo1, "%le", &C); CORD[ii][1] = C;
+-    fscanf(archivo1, "%le", &D); CORD[ii][2] = D;
++
++  LeerUnDato(archivo1, "%d", &E);
++  if (E != Npt) {
++    fprintf(stderr, "%s tiene %d sitios, pero el programa espera Npt = %d\n", lee_info_en, E, Npt);
++    exit(1);
++  }
++  for (int ii = 0; ii < Npt; ii++) {
++    LeerUnDato(archivo1, "%15s", Li);   // simbolo (no se usa)
++    LeerUnDato(archivo1, "%le", &B); CORD[ii][0] = B;
++    LeerUnDato(archivo1, "%le", &C); CORD[ii][1] = C;
++    LeerUnDato(archivo1, "%le", &D); CORD[ii][2] = D;
+   }
+   fclose(archivo1);
+ }

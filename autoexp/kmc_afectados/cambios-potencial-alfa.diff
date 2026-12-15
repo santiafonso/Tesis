@@ -1,0 +1,220 @@
+--- KMC-Galvanostatic-afectados.cpp (version anterior)
++++ KMC-Galvanostatic-afectados.cpp (nueva)
+@@ -16,7 +16,8 @@
+ ///  Correcciones 2026-12 (ver los comentarios en cada lugar):                          ///
+ ///  - Caja(): el simbolo se leia en un char (desborde de memoria)                      ///
+ ///  - semilla: time(0) + numValue + pid (antes solo time(0): replicas iguales)         ///
+-///  - potencial(): formula exacta en vez de Brent; sin NaN si la superficie se llena   ///
++///  - potencial(): formula exacta en vez de Brent (ALFA = 0.5, carga y descarga);     ///
++///    Newton en logaritmos si ALFA != 0.5; sin NaN si la superficie se llena o vacia   ///
+ ///  - bins: se cierran todos los que pasaron; un bin sin eventos no da NaN             ///
+ ///  - Proceso(): nunca elige un evento de tasa 0; Fenwick reconstruido en cada bin     ///
+ ///  Checkpoint (solo con KMC_CKPT=1 en el entorno): guarda el estado completo en       ///
+@@ -120,6 +121,13 @@
+ static double KDIF_FACTOR;
+ static constexpr double INV_DOSKT = 1.0 / doskT;
+ 
++// Factor de simetria de Butler-Volmer para la adsorcion/desorcion (transferencia de carga).
++//   adsorcion  ~ exp(     ALFA  * (mui - Es) / kT)
++//   desorcion  ~ exp(-(1-ALFA) * (mui - Es) / kT)
++// Con ALFA = 0.5 es el modelo de siempre: exp(+-(mui - Es)/2kT).
++// Si se cambia ALFA, se cambia en todo el codigo a la vez (tasas y potencial usan el mismo).
++static constexpr double ALFA = 0.5;
++
+ #define lee_info_en   "CS-40x20x40.xyz"
+ #define grabaver_en   "ver-kmc.dat"
+ #define grabaparam_en "parametros.dat"
+@@ -219,6 +227,9 @@
+ 
+ static void Actualizar(int i, int m, double Esitio);
+ static double CalcularEsitio(int i);
++static double TasaAds(double Es);
++static double TasaDes(double Es);
++static double ResolverMu(double CE, double CF, double mui_previo);
+ static double CalcularEf(int i, int j);
+ 
+ static FILE *AbrirArchivo(const char *path, const char *modo) {
+@@ -261,8 +272,8 @@
+   for (int k = 0; k < plano; k++) {
+     int s = surface[k];
+     double Es = CalcularEsitio(s);
+-    if (Ocup[s]) SetEvento(s, Nevento - 1, KADS_FACTOR * exp(-(-(Es + E0) + mui) * INV_DOSKT));
+-    else         SetEvento(s, Nevento - 2, KADS_FACTOR * exp((mui - (Es + E0)) * INV_DOSKT));
++    if (Ocup[s]) SetEvento(s, Nevento - 1, TasaDes(Es));
++    else         SetEvento(s, Nevento - 2, TasaAds(Es));
+   }
+ }
+ 
+@@ -538,48 +549,120 @@
+ 
+ 
+ // -------------------------------------------------------------------------
+-// POTENCIAL (metodo de Brent)
++// TASAS DE ADSORCION Y DESORCION de un sitio de superficie con energia Es (Butler-Volmer)
++//   Con ALFA = 0.5:  TasaAds = KADS_FACTOR * exp((mui - Es)/2kT),  TasaDes = KADS_FACTOR * exp((Es - mui)/2kT)
++// -------------------------------------------------------------------------
++static double TasaAds(double Es) {
++  return KADS_FACTOR * exp(ALFA * (mui - Es - E0) / kT);
++}
++
++static double TasaDes(double Es) {
++  return KADS_FACTOR * exp(-(1.0 - ALFA) * (mui - Es - E0) / kT);
++}
++
++// -------------------------------------------------------------------------
++// POTENCIAL
++// -------------------------------------------------------------------------
++// Galvanostatico: se busca el mui que hace que la corriente neta de la superficie sea 'it':
++//
++//     it = (desorcion total) - (adsorcion total) = CE * exp(-(1-ALFA)*u) - CF * exp(ALFA*u)
++//
++//     u  = mui/kT
++//     CE = CB * suma sobre sitios de superficie OCUPADOS de exp( (1-ALFA) * Es/kT)
++//     CF = CB * suma sobre sitios de superficie VACIOS   de exp(   -ALFA  * Es/kT)
++//
++// Con I = |it|, siempre hay un flujo que gana:   ganador = perdedor + I
++//     carga    (it <= 0): gana la adsorcion  ->  CF*exp(ALFA*u)        = CE*exp(-(1-ALFA)*u) + I
++//     descarga (it >  0): gana la desorcion  ->  CE*exp(-(1-ALFA)*u)   = CF*exp(ALFA*u)      + I
++//
++// ALFA = 0.5: solucion exacta (cuadratica en x = exp(mui/2kT)). Con S = sqrt(I^2 + 4*CF*CE):
++//     carga:     mui = +2kT * ln( (I + S) / (2*CF) )
++//     descarga:  mui = -2kT * ln( (I + S) / (2*CE) )
++//   (en el denominador va el flujo que gana; el numerador suma dos positivos: sin cancelacion)
++//
++// ALFA != 0.5: no hay formula general -> ResolverMu() (Newton sobre el logaritmo).
++//
++// Si el flujo que tiene que ganar no existe (superficie llena en carga, vacia en descarga),
++// ningun mui da la corriente pedida: se avisa y se termina por corte.
+ // -------------------------------------------------------------------------
+ void potencial() {
+-  // Galvanostatico: se busca el mui que da la corriente impuesta 'it':
+-  //
+-  //     it = CE * exp(-mui/2kT) - CF * exp(mui/2kT)
+-  //
+-  //   CE = CB * suma sobre sitios de superficie OCUPADOS de exp( Esitio/2kT)  (desorcion)
+-  //   CF = CB * suma sobre sitios de superficie VACIOS   de exp(-Esitio/2kT)  (adsorcion)
+-  //
+-  // Antes se resolvia con el metodo de Brent. Pero si se llama x = exp(mui/2kT), la ecuacion
+-  // queda  CF*x^2 + it*x - CE = 0 , una cuadratica, y la raiz positiva es exacta:
+-  //
+-  //     x = ( -it + sqrt(it^2 + 4*CF*CE) ) / (2*CF)      ->     mui = 2kT * ln(x)
+-  //
+-  // Da el mismo mui que Brent (diferencia < 1e-12 meV) y es mucho mas rapida.
+-  // Si la superficie esta llena (CF = 0) no hay ningun mui que de la corriente pedida;
+-  // antes Brent devolvia NaN y la corrida terminaba "por corte" de casualidad. Ahora se
+-  // avisa y se termina por corte a proposito.
+   double CC = 0.0, CD = 0.0;
+ 
+   for (int i = 0; i < plano; i++) {
+     int ij = surface[i];
+-    double Esitio = CalcularEsitio(ij) + E0;
++    double Es = CalcularEsitio(ij) + E0;
+     if (Ocup[ij]) {
+-      CC += exp(Esitio / doskT);      /// Oxidacion
++      CC += exp((1.0 - ALFA) * Es / kT);   /// Oxidacion (desorcion)
+     } else {
+-      CD += exp(-Esitio / doskT);     /// Reduccion
++      CD += exp(-ALFA * Es / kT);          /// Reduccion (adsorcion)
+     }
+   }
+ 
+   double CE = CB * CC;
+   double CF = CB * CD;
+ 
+-  if (CF <= 0.0) {
++  if (it <= 0.0 && CF <= 0.0) {
+     fprintf(stderr, "potencial(): superficie llena, no hay adsorcion posible -> fin por corte\n");
+     mui = muoff;
+     return;
+   }
++  if (it > 0.0 && CE <= 0.0) {
++    fprintf(stderr, "potencial(): superficie vacia, no hay desorcion posible -> fin por corte\n");
++    mui = muoff;   // para descarga habra que usar el corte que corresponda
++    return;
++  }
+ 
+-  double x = (-it + sqrt(it * it + 4.0 * CF * CE)) / (2.0 * CF);
+-  mui = doskT * log(x);
++  if (ALFA == 0.5) {
++    // ---- solucion exacta ----
++    double I = fabs(it);
++    double S = sqrt(I * I + 4.0 * CF * CE);
++    if (it <= 0.0) {
++      mui = doskT * log((I + S) / (2.0 * CF));     // CARGA
++    } else {
++      mui = -doskT * log((I + S) / (2.0 * CE));    // DESCARGA
++    }
++  } else {
++    // ---- ALFA != 0.5: Newton ----
++    mui = ResolverMu(CE, CF, mui);
++  }
++}
++
++// -------------------------------------------------------------------------
++// Resuelve  it = CE*exp(-(1-ALFA)*u) - CF*exp(ALFA*u)  (u = mui/kT) para ALFA != 0.5.
++// Con I = |it|:  ganador(u) = perdedor(u) + I,  con
++//     carga:     ganador = CF*exp(ALFA*u)        perdedor = CE*exp(-(1-ALFA)*u)
++//     descarga:  ganador = CE*exp(-(1-ALFA)*u)   perdedor = CF*exp(ALFA*u)
++// Se escribe ganador = Cg*exp(pg*u), perdedor = Cp*exp(pp*u), y se toma logaritmo:
++//     F(u) = ln(Cg) + pg*u - ln( Cp*exp(pp*u) + I ) = 0
++//     F'(u) = pg - pp * P/(P + I),   P = Cp*exp(pp*u)
++// F' esta acotada lejos de cero (entre ALFA y 1 en carga, entre -1 y -(1-ALFA) en descarga)
++// y F es concava: Newton converge desde cualquier punto (2-8 iteraciones; ~2 desde el mui
++// del paso anterior). Requiere Cg > 0, que potencial() ya verifico.
++// -------------------------------------------------------------------------
++static double ResolverMu(double CE, double CF, double mui_previo) {
++  double I = fabs(it);
++  double Cg, pg, Cp, pp;
++
++  if (it <= 0.0) {   // CARGA: gana la adsorcion
++    Cg = CF;  pg = ALFA;
++    Cp = CE;  pp = -(1.0 - ALFA);
++  } else {           // DESCARGA: gana la desorcion
++    Cg = CE;  pg = -(1.0 - ALFA);
++    Cp = CF;  pp = ALFA;
++  }
++
++  double u = mui_previo / kT;   // arranco desde el mui del paso anterior
++  for (int iter = 0; iter < 100; iter++) {
++    double P  = Cp * exp(pp * u);             // flujo que pierde
++    double F  = log(Cg) + pg * u - log(P + I);
++    double dF = pg - pp * P / (P + I);
++    double u_nuevo = u - F / dF;
++
++    if (fabs(u_nuevo - u) < 1e-13 * (1.0 + fabs(u))) return u_nuevo * kT;
++    u = u_nuevo;
++  }
++  fprintf(stderr, "ResolverMu(): no convergio en 100 iteraciones (no deberia pasar)\n");
++  return u * kT;
+ }
+ 
+ // -------------------------------------------------------------------------
+@@ -707,12 +790,12 @@
+       for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(s, jj, Esitio);
+       double E_des = -(Esitio + E0);
+       Energia[s][Nevento - 1] = E_des;
+-      Evento[s][Nevento - 1] = KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT);
++      Evento[s][Nevento - 1] = TasaDes(Esitio);
+       sumaI += Evento[s][Nevento - 1];
+     } else {
+       double E_ads = Esitio + E0;
+       Energia[s][Nevento - 2] = E_ads;
+-      Evento[s][Nevento - 2] = KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT);
++      Evento[s][Nevento - 2] = TasaAds(Esitio);
+       sumaI += Evento[s][Nevento - 2];
+     }
+   }
+@@ -750,11 +833,11 @@
+       for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(i, jj, Esitio);
+       double E_des = -(Esitio + E0);
+       Energia[i][Nevento - 1] = E_des;
+-      Evento[i][Nevento - 1] = KADS_FACTOR * exp(-(E_des + mui) * INV_DOSKT);
++      Evento[i][Nevento - 1] = TasaDes(Esitio);
+     } else {
+       double E_ads = Esitio + E0;
+       Energia[i][Nevento - 2] = E_ads;
+-      Evento[i][Nevento - 2] = KADS_FACTOR * exp((mui - E_ads) * INV_DOSKT);
++      Evento[i][Nevento - 2] = TasaAds(Esitio);
+     }
+   } else if (sitio_tipo[i] == 2) {   /// ULTIMO PLANO
+     if (Ocup[i]) for (int jj = 0; jj < Nvec - SinVec; jj++) Actualizar(i, jj, Esitio);
