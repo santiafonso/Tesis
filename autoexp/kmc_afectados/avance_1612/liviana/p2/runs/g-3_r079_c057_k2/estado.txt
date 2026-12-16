@@ -1,0 +1,1 @@
+rc=0 segundos=5325 tramo=1 xi=-1.732283 el=-1.307087 g=-3

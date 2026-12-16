@@ -571,3 +571,16 @@ Tiempo de corrida ~ 1/ℓ (piloto: 4 min en log ℓ=-0.5): log ℓ=-3.5 no entra
   de `kmc_ef_reales_1511` con `known` nuevo en log ℓ ≥ −3; cota si `kmc.out` dice "fin por tope"), DIP Mendieta,
   `kmc_dip fuse`, control con los 416 re-simulados, y comparar nuevo vs viejo (punto a punto, mapas, corrimiento vs g,
   megaimagen).
+- **16/12: avance de la re-simulación con la 2da capa.** El turno 1 arrancó 16/12 05:15–05:40 (no 17:52). A las 13:00
+  iban 2186/2905 terminadas, todas con "fin por corte" y sin NaN; lo de log ℓ ≥ −2 está casi completo en los 13 g.
+  Comparación preliminar con los 1093 puntos que tienen todas sus réplicas
+  (`autoexp/kmc_afectados/avance_1612/`: `comparar.py`, liviana, `comparacion.csv`, `avance_{mapas,resumen}.png`,
+  `resumen.txt`): **cambia poco**. Sin contar la zona de SoC 0, nuevo − KMC viejo da mediana −0.002 y |Δ| mediana
+  0.005, contra un σ entre réplicas de 0.010. El corrimiento chico depende de g: −0.004…−0.007 en g −8…−2, ~0 en g ≥ −1.
+  Los mayores (−0.09…−0.1) son 3 puntos base pegados al acantilado en g −8/−7 y puntos de control de la franja de
+  log Ξ alto. **Bug del lector a arreglar antes de la pasada final:** `kmc_results.read_datos` corta en el "primer
+  salto de t" y en log ℓ ≥ 1.8 el tiempo impreso con 6 decimales da pasos 0/1e-6. Recorta filas válidas en 58 corridas
+  y pierde ~0.035 de SoC (mapas viejos incluidos). Con el binario con tope no hay basura de NaN: alcanza con la última
+  fila finita si `kmc.out` dice "fin por corte".
+  Estudio de hilos: `slurm/kmc/kmc_hilos.slurm` (en Serafín `~/kmc/hilos/`), job 450575 en `short`, en cola por
+  `AssocMaxJobsLimit` hasta que termine el turno 1 (~18/12 05:15).
